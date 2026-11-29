@@ -1,0 +1,10 @@
+.gitignore
+*.vsix
+scripts/**
+src/**
+tests/**
+tsconfig.json
+package-lock.json
+node_modules/**
+**/*.map
+images/**

@@ -1,0 +1,119 @@
+{
+	"name": "claude-status-strip",
+	"displayName": "Status Strip for Claude Code (unofficial)",
+	"description": "Claude Code usage strip for VS Code: 5-hour and weekly usage with reset countdowns, read from Claude Code's documented status-line data. Not affiliated with Anthropic.",
+	"version": "0.2.0",
+	"publisher": "thapliyalatul19",
+	"author": "Atul Thapliyal",
+	"license": "Apache-2.0",
+	"icon": "icon.png",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/thapliyalatul19/claude-status-strip"
+	},
+	"bugs": {
+		"url": "https://github.com/thapliyalatul19/claude-status-strip/issues"
+	},
+	"homepage": "https://github.com/thapliyalatul19/claude-status-strip#readme",
+	"keywords": [
+		"claude",
+		"claude code",
+		"usage",
+		"quota",
+		"status bar"
+	],
+	"engines": {
+		"vscode": "^1.90.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"main": "./out/extension.js",
+	"scripts": {
+		"compile": "tsc -p ./",
+		"vscode:prepublish": "npm run compile",
+		"test": "npm run compile && node --test && node scripts/check-credit.js",
+		"package": "vsce package"
+	},
+	"activationEvents": [
+		"onStartupFinished"
+	],
+	"contributes": {
+		"views": {
+			"claude-sidebar-secondary": [
+				{
+					"type": "webview",
+					"id": "claudeStatusStrip.secondary",
+					"name": "Claude Status",
+					"when": "!claude-code:doesNotSupportSecondarySidebar"
+				}
+			],
+			"claude-sidebar": [
+				{
+					"type": "webview",
+					"id": "claudeStatusStrip.primary",
+					"name": "Claude Status",
+					"when": "claude-code:doesNotSupportSecondarySidebar"
+				}
+			]
+		},
+		"commands": [
+			{
+				"command": "claudeStatusStrip.menu",
+				"title": "Claude Status Strip: Menu"
+			},
+			{
+				"command": "claudeStatusStrip.setupStatusLine",
+				"title": "Claude Status Strip: Set up status line"
+			},
+			{
+				"command": "claudeStatusStrip.openUsagePage",
+				"title": "Claude Status Strip: Open claude.ai Usage Page"
+			},
+			{
+				"command": "claudeStatusStrip.openStripAbove",
+				"title": "Claude Status Strip: Show Strip Above the Chat"
+			},
+			{
+				"command": "claudeStatusStrip.openStripBelow",
+				"title": "Claude Status Strip: Show Strip Below the Chat"
+			},
+			{
+				"command": "claudeStatusStrip.cycleGaugeStyle",
+				"title": "Claude Status Strip: Cycle Gauge Style"
+			}
+		],
+		"configuration": {
+			"title": "Claude Status Strip",
+			"properties": {
+				"claudeStatusStrip.statusBarEnabled": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show the usage summary in the VS Code status bar."
+				},
+				"claudeStatusStrip.gaugeStyle": {
+					"type": "string",
+					"enum": [
+						"text",
+						"bars",
+						"rings"
+					],
+					"default": "text",
+					"description": "How the 5h / WK gauges are drawn: text (numbers only), bars or rings. Fill = percent used; the tick/dot = share of the window elapsed."
+				},
+				"claudeStatusStrip.staleAfterMinutes": {
+					"type": "number",
+					"default": 30,
+					"minimum": 1,
+					"description": "Minutes after which a reading is marked STALE. The status line updates only while a Claude Code session is replying, so an idle gap is normal."
+				}
+			}
+		}
+	},
+	"devDependencies": {
+		"@types/node": "^20.0.0",
+		"@types/vscode": "^1.90.0",
+		"typescript": "^5.4.0",
+		"@vscode/vsce": "^3.0.0"
+	}
+}

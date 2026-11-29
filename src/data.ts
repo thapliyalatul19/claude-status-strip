@@ -1,0 +1,134 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+/**
+ * Usage data the strip shows. The default source is the file written by bin/status-strip-statusline.js
+ * from Claude Code's documented status-line input. Reading it is synchronous and never throws; a missing
+ * or corrupt file is "no reading yet". Nothing in this file touches the network.
+ */
+
+export const USAGE_DIR = path.join(os.homedir(), '.claude-status-strip');
+export const USAGE_FILE = path.join(USAGE_DIR, 'usage.json');
+
+export type Source = 'statusline';
+
+export interface Reading {
+  fiveHourPct: number | null;
+  fiveHourResetsAt: string | null;
+  weeklyPct: number | null;
+  weeklyResetsAt: string | null;
+  source: Source;
+  /** ISO time the reading was written */
+  writtenAt: string;
+}
+
+/** `ok`: a number to show. `waiting`: the window has reset since the reading, so the number is no longer true. `absent`: the source did not report this window. */
+export type WindowState = 'ok' | 'waiting' | 'absent';
+
+export interface WindowView {
+  pct: number | null;
+  resetsAt: string | null;
+  state: WindowState;
+}
+
+export interface Settled {
+  fiveHour: WindowView;
+  weekly: WindowView;
+  source: Source | null;
+  writtenAt: string;
+  /** older than the stale limit (or written in the future) */
+  stale: boolean;
+  /** no file at all */
+  missing: boolean;
+}
+
+export function numOrNull(v: unknown): number | null {
+  return typeof v === 'number' && isFinite(v) ? v : null;
+}
+
+/** A reset time as an ISO string. Accepts an ISO string or Unix seconds; anything else is null. */
+export function isoOrNull(v: unknown): string | null {
+  if (typeof v === 'string') return isNaN(Date.parse(v)) ? null : v;
+  const secs = numOrNull(v);
+  return secs === null ? null : new Date(secs * 1000).toISOString();
+}
+
+export function parseReading(raw: any): Reading | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.writtenAt !== 'string') return null;
+  return {
+    fiveHourPct: numOrNull(raw.fiveHourPct),
+    fiveHourResetsAt: isoOrNull(raw.fiveHourResetsAt),
+    weeklyPct: numOrNull(raw.weeklyPct),
+    weeklyResetsAt: isoOrNull(raw.weeklyResetsAt),
+    source: 'statusline',
+    writtenAt: raw.writtenAt
+  };
+}
+
+/** Read the status-line file. Null when it is missing or not a usage record. */
+export function readUsageFile(file: string = USAGE_FILE): Reading | null {
+  try {
+    return parseReading(JSON.parse(fs.readFileSync(file, 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+function view(pct: number | null, resetsAt: string | null, now: number): WindowView {
+  if (pct === null) return { pct: null, resetsAt: null, state: 'absent' };
+  // A reset time in the past means this window has rolled over since Claude Code last reported it.
+  if (resetsAt !== null && Date.parse(resetsAt) <= now) return { pct: null, resetsAt, state: 'waiting' };
+  return { pct, resetsAt, state: 'ok' };
+}
+
+/**
+ * Apply the freshness rules. With no reading both windows are `waiting`. A window whose reset time has
+ * passed is `waiting` too; the old percentage is never shown as current.
+ */
+export function settle(r: Reading | null, staleAfterMinutes: number, now: number): Settled {
+  if (!r) {
+    const w: WindowView = { pct: null, resetsAt: null, state: 'waiting' };
+    return { fiveHour: w, weekly: { ...w }, source: null, writtenAt: '', stale: true, missing: true };
+  }
+  const ageMs = now - Date.parse(r.writtenAt);
+  const limitMs = Math.max(1, staleAfterMinutes) * 60000;
+  return {
+    fiveHour: view(r.fiveHourPct, r.fiveHourResetsAt, now),
+    weekly: view(r.weeklyPct, r.weeklyResetsAt, now),
+    source: r.source,
+    writtenAt: r.writtenAt,
+    stale: !(ageMs >= 0 && ageMs <= limitMs),
+    missing: false
+  };
+}
+
+export function fmtCountdown(iso: string | null, now: number = Date.now()): string {
+  if (!iso) return '—';
+  const ms = Date.parse(iso) - now;
+  if (isNaN(ms)) return '—';
+  if (ms <= 0) return 'now';
+  const min = Math.floor(ms / 60000);
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+export function fmtResetClock(iso: string | null): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (isNaN(t)) return '';
+  const dt = new Date(t);
+  const sameDay = new Date().toDateString() === dt.toDateString();
+  const clock = dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return sameDay ? clock : `${dt.toLocaleDateString([], { weekday: 'short' })} ${clock}`;
+}
+
+export function fmtPct(p: number | null): string {
+  return p === null ? '–' : `${Math.round(p)}%`;
+}
+
+export const WAITING_TEXT = 'waiting for a terminal Claude Code reply';

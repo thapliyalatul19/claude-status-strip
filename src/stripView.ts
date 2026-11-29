@@ -1,0 +1,283 @@
+import * as vscode from 'vscode';
+import { sharedGuard } from './shrinkGuard';
+import { GAUGE_CSS, GAUGE_JS } from './gauges';
+
+/** The views and panel the strip is drawn into. */
+export interface Host {
+  views: Set<vscode.WebviewView>;
+  panel: vscode.WebviewPanel | undefined;
+  attachPanel(p: vscode.WebviewPanel): void;
+}
+
+export interface WindowState {
+  pct: number | null;
+  resetsAt: string | null;
+  /** ok: show the number. waiting: the window reset since the last reading. absent: not reported. */
+  state: 'ok' | 'waiting' | 'absent';
+}
+
+/** Everything the strip draws. Built by core.ts from the usage file. */
+export interface StripState {
+  fiveHour: WindowState;
+  weekly: WindowState;
+  /** ISO time the reading was written; '' when there is none */
+  writtenAt: string;
+  source: 'statusline' | null;
+  stale: boolean;
+  /** claudeStatusStrip.staleAfterMinutes */
+  staleMin: number;
+  /** 5h hover card + warn/exhausted state (quotaHover.ts) */
+  five: { state: 'ok' | 'warn' | 'exhausted'; badge: string; badgeTitle: string; title: string } | null;
+  freshTitle: string;
+  /** gauge style: text (default) | bars | rings (gauges.ts) */
+  gaugeStyle?: string;
+}
+
+/**
+ * The strip renders on two surfaces:
+ *  - a WebviewView docked in Claude Code's own sidebar containers;
+ *  - an optional WebviewPanel that can live in an editor group above or below the chat tab.
+ *
+ * The panel is opened ONLY by an explicit user command. Nothing here creates a group or moves
+ * focus at activation.
+ */
+export class StripViewProvider {
+  private lastState: StripState | null = null;
+
+  constructor(private readonly host: Host) {}
+
+  /** Take over every view and panel that already exists. */
+  adoptAll(): void {
+    for (const v of this.host.views) this.adoptView(v);
+    if (this.host.panel) this.adoptPanel(this.host.panel);
+  }
+
+  /** Clicking inside the strip makes its editor group active and VS Code expands it over the chat. Shrink it back and refocus the chat. */
+  async restoreLayout(): Promise<void> {
+    const p = this.host.panel;
+    if (!p || !p.active) return;
+    // One guarded shrink at a time, never inside 2 s of our own, max 3 a minute.
+    const guard = sharedGuard();
+    const d = guard.begin(Date.now());
+    if (!d.ok) return;
+    try {
+      for (let i = 0; i < 30; i++) {
+        // Stop the moment the strip is no longer the active group: decreaseViewHeight acts on the
+        // ACTIVE group, so a step after focus moved would shrink the chat and grow the strip.
+        if (!p.active) break;
+        try {
+          await vscode.commands.executeCommand('workbench.action.decreaseViewHeight');
+        } catch {
+          break;
+        }
+      }
+      try {
+        await vscode.commands.executeCommand('workbench.action.focusPreviousGroup');
+      } catch {
+        /* cosmetic */
+      }
+    } finally {
+      guard.end(Date.now());
+    }
+  }
+
+  adoptView(view: vscode.WebviewView): void {
+    view.webview.options = { enableScripts: true };
+    view.webview.html = this.html();
+    if (this.lastState) view.webview.postMessage({ type: 'state', data: this.lastState });
+  }
+
+  adoptPanel(panel: vscode.WebviewPanel): void {
+    panel.webview.options = { enableScripts: true };
+    panel.webview.html = this.html();
+    if (this.lastState) panel.webview.postMessage({ type: 'state', data: this.lastState });
+    // ONE listener per panel: whenever the panel becomes active, shrink its group and hand focus back to the chat.
+    const tagged = panel as unknown as { __stripShrinkSub?: vscode.Disposable };
+    tagged.__stripShrinkSub?.dispose();
+    tagged.__stripShrinkSub = panel.onDidChangeViewState((e) => {
+      if (e.webviewPanel.active) setTimeout(() => void this.restoreLayout(), 300);
+    });
+  }
+
+  /** Manual only: open the strip as an editor pane in a new group next to the chat. */
+  async openPanel(where: 'above' | 'below' = 'above'): Promise<void> {
+    if (this.host.panel) {
+      this.host.panel.reveal(this.host.panel.viewColumn, true);
+      return;
+    }
+    try {
+      await vscode.commands.executeCommand(
+        where === 'below' ? 'workbench.action.newGroupBelow' : 'workbench.action.newGroupAbove'
+      );
+    } catch {
+      /* best-effort */
+    }
+    const panel = vscode.window.createWebviewPanel(
+      'claudeStatusStrip.panel',
+      'Claude Status Strip',
+      { viewColumn: vscode.ViewColumn.Active, preserveFocus: true },
+      { enableScripts: true, retainContextWhenHidden: true }
+    );
+    this.host.attachPanel(panel);
+    this.adoptPanel(panel);
+    for (let i = 0; i < 30; i++) {
+      try {
+        await vscode.commands.executeCommand('workbench.action.decreaseViewHeight');
+      } catch {
+        break;
+      }
+    }
+    try {
+      await vscode.commands.executeCommand('workbench.action.focusPreviousGroup');
+    } catch {
+      /* cosmetic */
+    }
+  }
+
+  update(state: StripState): void {
+    this.lastState = state;
+    for (const v of this.host.views) v.webview.postMessage({ type: 'state', data: state });
+    this.host.panel?.webview.postMessage({ type: 'state', data: state });
+  }
+
+  private html(): string {
+    const nonce = Math.random().toString(36).slice(2);
+    const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';`;
+    return `<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 4px 8px; font-family: var(--vscode-font-family); font-size: 12px;
+         color: var(--vscode-foreground); user-select: none; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .chip { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .lbl { color: var(--vscode-foreground); opacity: 0.85; font-weight: 500; }
+  .div { border-left: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); padding-left: 10px; }
+  .dot { font-size: 9px; color: var(--vscode-charts-green); }
+  .dot.old { color: var(--vscode-charts-orange); }
+  .ok    { background: var(--vscode-charts-green); }
+  .warn  { background: var(--vscode-charts-yellow); }
+  .hot   { background: var(--vscode-charts-orange); }
+  .crit  { background: var(--vscode-charts-red); }
+  .pct { font-weight: 600; min-width: 30px; font-variant-numeric: tabular-nums; }
+  .pct.ok   { background: none; color: var(--vscode-charts-green, #4ade80); }
+  .pct.warn { background: none; color: var(--vscode-charts-yellow); }
+  .pct.hot  { background: none; color: var(--vscode-charts-orange); }
+  .pct.crit { background: none; color: var(--vscode-charts-red); }
+  .pct.none { background: none; opacity: 0.6; }
+  .qbadge { font-weight: 700; margin-left: 2px; cursor: help; }
+  .qbadge.warn { color: var(--vscode-charts-yellow); }
+  .qbadge.exhausted { color: var(--vscode-charts-red); }
+  .sub { opacity: 0.8; font-variant-numeric: tabular-nums; }
+  .sub.reset:not(:empty)::before { content: '◷ '; opacity: 0.9; }
+  .waiting { color: var(--vscode-charts-orange); }
+  #fresh { opacity: 0.85; }
+  .btn { cursor: pointer; border: none; background: transparent; color: var(--vscode-foreground);
+         padding: 2px 6px; border-radius: 4px; font-size: 12px; font-family: inherit; }
+  .btn:hover { background: var(--vscode-toolbar-hoverBackground); }
+  .spacer { flex: 1; }
+${GAUGE_CSS}
+</style></head>
+<body>
+<div class="row" id="root">
+  <span class="chip div" id="c5"><span class="lbl">5h</span><span class="pct" id="p5">…</span><span class="qbadge" id="q5" style="display:none"></span><span class="sub reset" id="r5"></span></span>
+  <span class="chip div" id="cw"><span class="lbl">WK</span><span class="pct" id="pw">…</span><span class="sub reset" id="rw"></span></span>
+  <span class="chip" id="gauges" style="display:none;gap:10px"></span>
+  <span class="chip div waiting" id="wait" style="display:none"></span>
+  <span class="chip div" id="fresh"><span class="dot" id="dot">●</span><span id="age">…</span></span>
+  <span class="spacer"></span>
+  <button class="btn" id="gear" title="Full menu">Menu</button>
+</div>
+<script nonce="${nonce}">
+  const vscode = acquireVsCodeApi();
+  let st = null;
+  const $ = (id) => document.getElementById(id);
+  $('gear').addEventListener('click', () => vscode.postMessage({ cmd: 'menu' }));
+
+  ${GAUGE_JS}
+  function cls(p) { return p == null ? 'none' : p >= 95 ? 'crit' : p >= 90 ? 'hot' : p >= 85 ? 'warn' : 'ok'; }
+  function countdown(iso) {
+    if (!iso) return '';
+    const ms = Date.parse(iso) - Date.now();
+    if (isNaN(ms)) return '';
+    if (ms <= 0) return 'resets now';
+    const min = Math.floor(ms / 60000), d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+    return 'resets ' + (d > 0 ? d + 'd ' + h + 'h' : h > 0 ? h + 'h ' + m + 'm' : m + 'm');
+  }
+  function clock(iso) {
+    if (!iso) return 'never';
+    const t = Date.parse(iso);
+    if (isNaN(t)) return 'unknown';
+    return new Date(t).toLocaleTimeString();
+  }
+  function pctText(w) { return w.state === 'ok' && w.pct != null ? Math.round(w.pct) + '%' : '–'; }
+  function winTitle(label, w, what) {
+    if (w.state === 'waiting') return 'The ' + what + ' window reset at ' + clock(w.resetsAt) + ' or no reading exists yet. Waiting for the next Claude Code reply to report it.';
+    if (w.state === 'absent') return 'Claude Code did not report the ' + what + ' window. Usage windows are sent only for Pro and Max subscribers, after the first reply of a session.';
+    return 'Share of the ' + what + ' window already USED (' + Math.round(w.pct) + '%). Resets ' + clock(w.resetsAt) + '.';
+  }
+  function render() {
+    if (!st) return;
+    const f = st.fiveHour, w = st.weekly;
+    const p5 = f.state === 'ok' ? f.pct : null, pw = w.state === 'ok' ? w.pct : null;
+    $('p5').textContent = pctText(f);
+    $('pw').textContent = pctText(w);
+    $('p5').className = 'pct ' + cls(p5);
+    $('pw').className = 'pct ' + cls(pw);
+    $('p5').title = winTitle('5h', f, '5-hour');
+    $('pw').title = winTitle('WK', w, '7-day');
+    $('r5').textContent = f.state === 'ok' ? countdown(f.resetsAt) : '';
+    $('rw').textContent = w.state === 'ok' ? countdown(w.resetsAt) : '';
+    // 5h hover card + state badge (warn: limit predicted before the reset; exhausted: 100%).
+    if (st.five && f.state === 'ok') {
+      $('p5').title = st.five.title;
+      $('q5').style.display = st.five.badge ? '' : 'none';
+      $('q5').textContent = st.five.badge;
+      $('q5').className = 'qbadge ' + st.five.state;
+      $('q5').title = st.five.badgeTitle;
+      if (st.five.state === 'warn') $('p5').className = 'pct warn';
+      if (st.five.state === 'exhausted') $('p5').className = 'pct crit';
+    } else {
+      $('q5').style.display = 'none';
+    }
+    // A window that reset since the last reading is never shown as current.
+    const waiting = f.state === 'waiting' || w.state === 'waiting';
+    $('wait').style.display = waiting ? '' : 'none';
+    $('wait').textContent = waiting ? 'waiting for a terminal Claude Code reply' : '';
+    // Freshness: dot + age; the sentence lives on hover.
+    if (st.writtenAt) {
+      const ageMin = Math.max(0, Math.floor((Date.now() - Date.parse(st.writtenAt)) / 60000));
+      const past = st.stale || ageMin >= st.staleMin;
+      const ageTxt = ageMin < 1 ? 'just now' : (ageMin < 60 ? ageMin + 'm ago' : Math.round(ageMin / 60) + 'h ago');
+      $('age').textContent = past ? 'stale ' + ageTxt : 'Updated ' + ageTxt;
+      $('dot').textContent = past ? '\\u26A0' : '\\u25CF';
+      $('dot').className = 'dot' + (past ? ' old' : '');
+      $('fresh').title = st.freshTitle;
+    } else {
+      $('age').textContent = 'no reading';
+      $('dot').textContent = '\\u25CF';
+      $('dot').className = 'dot old';
+      $('fresh').title = 'No usage reading yet. Add the status line (command: Claude Status Strip: Set up status line), then send a message in Claude Code.';
+    }
+    // bars / rings: same numbers, drawn as gauges; text mode is untouched.
+    const gs = normStyle(st.gaugeStyle);
+    for (const id of ['c5', 'cw']) $(id).style.display = gs === 'text' ? '' : 'none';
+    $('gauges').style.display = gs === 'text' ? 'none' : '';
+    if (gs !== 'text') {
+      const now = Date.now();
+      const e5 = elapsedPct(f.resetsAt, FIVE_HOUR_MS, now), ew = elapsedPct(w.resetsAt, WEEK_MS, now);
+      const gg = [
+        { id: '5h', label: '5h', name: '5 hour usage', pct: p5, elapsedPct: f.state === 'ok' ? e5 : null, reset: f.state === 'ok' ? countdown(f.resetsAt) : '', cls: paceClass(p5, f.state === 'ok' ? e5 : null), title: $('p5').title },
+        { id: 'wk', label: 'WK', name: 'Weekly usage', pct: pw, elapsedPct: w.state === 'ok' ? ew : null, reset: w.state === 'ok' ? countdown(w.resetsAt) : '', cls: paceClass(pw, w.state === 'ok' ? ew : null), title: $('pw').title }
+      ];
+      $('gauges').innerHTML = gg.map((g) => gaugeHtml(gs, g)).join('');
+    }
+  }
+  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'state') { st = e.data.data; render(); } });
+  // relative-age labels only; no data is fetched here
+  setInterval(render, 30000);
+</script>
+</body></html>`;
+  }
+}
