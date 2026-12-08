@@ -156,7 +156,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   async function menu(): Promise<void> {
     const items: (vscode.QuickPickItem & { cmd: string })[] = [
       { label: '$(gear) Set up status line', cmd: 'claudeStatusStrip.setupStatusLine' },
-      { label: '$(layout) Show strip BELOW the chat', cmd: 'claudeStatusStrip.openStripBelow' },
+      { label: '$(layout) Show strip below the chat', cmd: 'claudeStatusStrip.openStripBelow' },
       { label: '$(layout) Show strip above the chat', cmd: 'claudeStatusStrip.openStripAbove' },
       { label: '$(symbol-color) Cycle gauge style', cmd: 'claudeStatusStrip.cycleGaugeStyle' },
       { label: '$(globe) Open claude.ai usage page', cmd: 'claudeStatusStrip.openUsagePage' }

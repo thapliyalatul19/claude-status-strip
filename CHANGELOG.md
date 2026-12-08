@@ -2,6 +2,9 @@
 
 ## 0.4.0
 
+- The side bar section wraps in every gauge style: bars, rings and a long Context chip are no longer cut off in a narrow side bar.
+- Hovers: with no reading yet they say so, and they say what the colour means (how much is used in text, pace in bars and rings).
+- Menu: "Show strip below the chat" is written like "Show strip above the chat".
 - The 5-hour warning mark is readable again: it was drawn as a solid colour block.
 - On light themes the strip no longer draws dark text on a black background.
 - The thin editor pane stays on one line when narrow: less important text shortens or drops, and Menu stays visible. The side bar still wraps and shows everything.

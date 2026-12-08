@@ -114,7 +114,7 @@ async function t(name, f) {
   });
 
   // Run the page script against a stand-in document: a name that only exists in Node would throw here.
-  function runPage(html, width) {
+  function runPage(html, width, over) {
     const els = {};
     const textWidth = () => ['p5', 'r5', 'pw', 'rw', 'pcx', 'age'].reduce((a, k) => a + (els[k] ? els[k].textContent.length : 0), 0) * 7;
     const el = (id) => els[id] || (els[id] = {
@@ -131,7 +131,7 @@ async function t(name, f) {
     handlers.message({ data: { type: 'state', data: {
       fiveHour: { pct: 23, resetsAt: soon, state: 'ok' }, weekly: { pct: 61, resetsAt: soon, state: 'ok' },
       writtenAt: new Date().toISOString(), stale: false, staleMin: 30, five: null, freshTitle: '',
-      context: { text: '44% · 437K / 1M · ~19 msgs left', tooltip: '', level: 'ok' }, gaugeStyle: 'text' } } });
+      context: { text: '44% · 437K / 1M · ~19 msgs left', tooltip: '', level: 'ok' }, gaugeStyle: 'text', ...over } } });
     return els;
   }
   await t('the pane draws the numbers and shortens only as far as needed', () => {
@@ -195,6 +195,55 @@ async function t(name, f) {
     assert.strictEqual(ran[0], 'workbench.action.newGroupBelow');
     assert.strictEqual(ran.filter((c) => c === 'workbench.action.decreaseViewHeight').length, 30);
     assert.match(created.webview.html, /<body class="pane">/);
+  });
+
+  const flat = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  await t('side bar: the gauges wrap like the text chips, and a long chip wraps; the pane stays one line', () => {
+    assert.match(flat, /body:not\(\.pane\) #gauges\s*\{[^}]*display:\s*contents/);
+    assert.match(flat, /body:not\(\.pane\) \.chip\s*\{[^}]*flex-wrap:\s*wrap[^}]*white-space:\s*normal/);
+    assert.match(flat, /body:not\(\.pane\) \.gauge\.bar\s*\{[^}]*flex-wrap:\s*nowrap/);
+    assert.match(flat, /body:not\(\.pane\) \.gauge\.bar \.g-row\s*\{[^}]*flex-wrap:\s*wrap/);
+    assert.match(flat, /body\.pane \.row\s*\{[^}]*flex-wrap:\s*nowrap/);
+    assert.match(flat, /\.chip\s*\{[^}]*white-space:\s*nowrap/);
+  });
+  const noReading = { pct: null, resetsAt: null, state: 'waiting' };
+  await t('hover with no reading says so, without "never"', () => {
+    const els = runPage(viewHtml, 300, { fiveHour: noReading, weekly: noReading, writtenAt: '', context: null });
+    assert.strictEqual(els.p5.title, 'No reading of the 5-hour window yet. It appears after the next reply in a terminal Claude Code session.');
+    assert.strictEqual(els.pw.title, 'No reading of the 7-day window yet. It appears after the next reply in a terminal Claude Code session.');
+  });
+  await t('hover after a reset names the reset time', () => {
+    const gone = { pct: null, resetsAt: new Date(Date.now() - 60000).toISOString(), state: 'waiting' };
+    const els = runPage(viewHtml, 300, { fiveHour: gone });
+    assert.match(els.p5.title, /^The 5-hour window reset at \d.*\. Waiting for the next reply in a terminal Claude Code session to report it\.$/);
+  });
+  await t('each style says in its hover what its colour means', () => {
+    const used = /Colour shows how much is used: green below 85%, yellow from 85%, orange from 90%, red from 95%\./;
+    const pace = /Colour shows pace: green while the share used is no more than the share of time passed, yellow up to 10 points over, red beyond that\./;
+    const text = runPage(viewHtml, 300);
+    assert.match(text.p5.title, used);
+    assert.match(text.pw.title, used);
+    const card = runPage(viewHtml, 300, { five: { state: 'ok', badge: '', badgeTitle: '', title: 'card' } });
+    assert.match(card.p5.title, /^card\n/);
+    assert.match(card.p5.title, used);
+    for (const gaugeStyle of ['bars', 'rings']) {
+      const els = runPage(viewHtml, 300, { gaugeStyle, five: { state: 'ok', badge: '', badgeTitle: '', title: 'card' } });
+      assert.match(els.p5.title, pace);
+      assert.match(els.pw.title, pace);
+      assert.doesNotMatch(els.pw.title, used);
+      assert.ok(els.gauges.innerHTML.includes('Colour shows pace'), 'the gauge hover carries it');
+    }
+    assert.doesNotMatch(runPage(viewHtml, 300, { fiveHour: noReading }).p5.title, /Colour/, 'no number, no colour sentence');
+  });
+  await t('the colour setting text says what the colour means', () => {
+    const pkg = require('../package.json');
+    const d = pkg.contributes.configuration.properties['claudeStatusStrip.gaugeStyle'].description;
+    assert.match(d, /Colour: in text it shows how much is used; in bars and rings it shows pace/);
+  });
+  await t('the two Show Strip menu entries are worded the same way', () => {
+    const core = fs.readFileSync(path.join(__dirname, '..', 'src', 'core.ts'), 'utf8');
+    assert.match(core, /Show strip below the chat'/);
+    assert.match(core, /Show strip above the chat'/);
   });
 
   await t('README says where the strip appears without Claude Code', () => {

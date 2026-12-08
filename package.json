@@ -103,7 +103,7 @@
 						"rings"
 					],
 					"default": "text",
-					"description": "How the 5h / WK gauges are drawn: text (numbers only), bars or rings. Fill = percent used; the tick/dot = share of the window elapsed."
+					"description": "How the 5h / WK gauges are drawn: text (numbers only), bars or rings. Fill = percent used; the tick/dot = share of the window elapsed. Colour: in text it shows how much is used; in bars and rings it shows pace (share used against share of the window elapsed)."
 				},
 				"claudeStatusStrip.contextChipEnabled": {
 					"type": "boolean",

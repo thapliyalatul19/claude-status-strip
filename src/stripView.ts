@@ -215,6 +215,12 @@ export class StripViewProvider {
   /* Side bar view: the wrapper does not exist for layout, so the chips wrap as before. */
   #chips { display: contents; }
 ${GAUGE_CSS}
+  /* Side bar view: everything wraps. Each gauge is its own item of the row, and a chip wider than the bar breaks. */
+  body:not(.pane) #gauges { display: contents; }
+  body:not(.pane) .chip { flex-wrap: wrap; white-space: normal; min-width: 0; }
+  body:not(.pane) .lbl, body:not(.pane) .sub { white-space: nowrap; }
+  body:not(.pane) .gauge.bar { flex-wrap: nowrap; }
+  body:not(.pane) .gauge.bar .g-row { flex-wrap: wrap; }
   /* Editor pane: one line high. The chips shorten (fit.ts) and clip; Menu keeps its place. */
   body.pane { overflow: hidden; background: var(--vscode-editor-background); }
   body.pane .row { flex-wrap: nowrap; }
@@ -264,8 +270,18 @@ ${GAUGE_CSS}
     return new Date(t).toLocaleTimeString();
   }
   function pctText(w) { return w.state === 'ok' && w.pct != null ? Math.round(w.pct) + '%' : '–'; }
-  function winTitle(label, w, what) {
-    if (w.state === 'waiting') return 'The ' + what + ' window reset at ' + clock(w.resetsAt) + ' or no reading exists yet. Waiting for the next Claude Code reply to report it.';
+  // Text and the bars / rings colour the same number by different rules, so each hover says which.
+  const USED_COLOUR = 'Colour shows how much is used: green below 85%, yellow from 85%, orange from 90%, red from 95%.';
+  const PACE_COLOUR = 'Colour shows pace: green while the share used is no more than the share of time passed, yellow up to 10 points over, red beyond that.';
+  function colourNote(w, five) {
+    if (w.state !== 'ok') return '';
+    // With no reset time there is no pace to compare with: the gauges then use the same rule as text.
+    if (normStyle(st.gaugeStyle) !== 'text' && w.resetsAt) return '\\n' + PACE_COLOUR;
+    return '\\n' + USED_COLOUR + (five && normStyle(st.gaugeStyle) === 'text' ? ' The 5-hour number is also yellow when the limit is predicted before the reset.' : '');
+  }
+  function winTitle(w, what) {
+    if (w.state === 'waiting' && !w.resetsAt) return 'No reading of the ' + what + ' window yet. It appears after the next reply in a terminal Claude Code session.';
+    if (w.state === 'waiting') return 'The ' + what + ' window reset at ' + clock(w.resetsAt) + '. Waiting for the next reply in a terminal Claude Code session to report it.';
     if (w.state === 'absent') return 'Claude Code did not report the ' + what + ' window. Usage windows are sent only for Pro and Max subscribers, after the first reply of a session.';
     return 'Share of the ' + what + ' window already USED (' + Math.round(w.pct) + '%). Resets ' + clock(w.resetsAt) + '.';
   }
@@ -284,13 +300,13 @@ ${GAUGE_CSS}
     $('pw').textContent = pctText(w);
     $('p5').className = 'pct ' + cls(p5);
     $('pw').className = 'pct ' + cls(pw);
-    $('p5').title = winTitle('5h', f, '5-hour');
-    $('pw').title = winTitle('WK', w, '7-day');
+    $('p5').title = winTitle(f, '5-hour') + colourNote(f, true);
+    $('pw').title = winTitle(w, '7-day') + colourNote(w, false);
     $('r5').textContent = f.state === 'ok' ? resetText(countdown(f.resetsAt), level) : '';
     $('rw').textContent = w.state === 'ok' ? resetText(countdown(w.resetsAt), level) : '';
     // 5h hover card + state badge (warn: limit predicted before the reset; exhausted: 100%).
     if (st.five && f.state === 'ok') {
-      $('p5').title = st.five.title;
+      $('p5').title = st.five.title + colourNote(f, true);
       $('q5').style.display = st.five.badge ? '' : 'none';
       $('q5').textContent = st.five.badge;
       $('q5').className = 'qbadge ' + st.five.state;
