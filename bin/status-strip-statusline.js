@@ -33,18 +33,37 @@ function windowOf(w) {
   };
 }
 
-/** The record the extension reads, or null when the input has no usage window at all. */
+/**
+ * What the Context chip needs about the active session, from the documented status-line fields
+ * transcript_path, model.id, context_window.context_window_size and context_window.used_percentage.
+ * Null when the input carries none of them.
+ */
+function contextOf(input) {
+  if (!input || typeof input !== 'object') return null;
+  const cw = input.context_window && typeof input.context_window === 'object' ? input.context_window : {};
+  const size = num(cw.context_window_size);
+  const c = {
+    transcriptPath: typeof input.transcript_path === 'string' && input.transcript_path ? input.transcript_path : null,
+    modelId: input.model && typeof input.model.id === 'string' && input.model.id ? input.model.id : null,
+    windowSize: size !== null && size > 0 ? size : null,
+    usedPct: num(cw.used_percentage)
+  };
+  return c.transcriptPath ? c : null; // without a transcript there is nothing to measure
+}
+
+/** The record the extension reads, or null when the input has no usage window and no context data. */
 function buildRecord(input, now) {
-  const limits = input && typeof input === 'object' ? input.rate_limits : null;
-  if (!limits || typeof limits !== 'object') return null;
+  const limits = input && typeof input === 'object' && input.rate_limits && typeof input.rate_limits === 'object' ? input.rate_limits : {};
   const five = windowOf(limits.five_hour);
   const week = windowOf(limits.seven_day);
-  if (five.pct === null && week.pct === null) return null;
+  const context = contextOf(input);
+  if (five.pct === null && week.pct === null && !context) return null;
   return {
     fiveHourPct: five.pct,
     fiveHourResetsAt: five.resetsAt,
     weeklyPct: week.pct,
     weeklyResetsAt: week.resetsAt,
+    context,
     source: 'statusline',
     writtenAt: new Date(now).toISOString()
   };
@@ -80,7 +99,7 @@ function statusLine(rec, now) {
     pct === null ? null : `${label} ${Math.round(pct)}%` + (iso ? ` (${countdown(iso, now)})` : '');
   return [part('5h', rec.fiveHourPct, rec.fiveHourResetsAt), part('WK', rec.weeklyPct, rec.weeklyResetsAt)]
     .filter(Boolean)
-    .join(' · ');
+    .join(' · ') || 'Claude Code';
 }
 
 function parseArgs(argv) {
@@ -99,13 +118,28 @@ function runThen(cmd, stdinText) {
   return r.stdout && r.stdout.trim() ? r.stdout : null;
 }
 
+/** The record already on file, or null when there is none or it is not a usage record. */
+function readPrevious(file) {
+  try {
+    const o = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return o && typeof o === 'object' && typeof o.writtenAt === 'string' ? o : null;
+  } catch { return null; }
+}
+
 function run(stdinText, argv, now) {
   const args = parseArgs(argv);
   let input = null;
   try { input = JSON.parse(stdinText); } catch { /* not JSON: nothing to record */ }
   const rec = buildRecord(input, now);
   if (rec) {
-    try { writeAtomic(args.file, JSON.stringify(rec) + '\n'); } catch { /* a status line must never fail the session */ }
+    let out = rec;
+    // Input with context but no usage window (before the first reply of a session, or after a window reset) must not
+    // blank the numbers already on file: keep the earlier usage record and its time, and replace only the context.
+    if (rec.fiveHourPct === null && rec.weeklyPct === null) {
+      const prev = readPrevious(args.file);
+      if (prev) out = { ...prev, context: rec.context };
+    }
+    try { writeAtomic(args.file, JSON.stringify(out) + '\n'); } catch { /* a status line must never fail the session */ }
   }
   const chained = args.then ? runThen(args.then, stdinText) : null;
   return chained !== null ? chained : statusLine(rec, now) + '\n';
@@ -119,4 +153,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { buildRecord, statusLine, writeAtomic, parseArgs, run, DEFAULT_FILE };
+module.exports = { buildRecord, contextOf, statusLine, writeAtomic, parseArgs, run, DEFAULT_FILE };

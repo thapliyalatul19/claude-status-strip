@@ -29,6 +29,8 @@ export interface StripState {
   /** 5h hover card + warn/exhausted state (quotaHover.ts) */
   five: { state: 'ok' | 'warn' | 'exhausted'; badge: string; badgeTitle: string; title: string } | null;
   freshTitle: string;
+  /** Context chip for the active session (context.ts), or null */
+  context?: { text: string; tooltip: string; level: 'ok' | 'warn' | 'over' } | null;
   /** gauge style: text (default) | bars | rings (gauges.ts) */
   gaugeStyle?: string;
 }
@@ -184,6 +186,7 @@ ${GAUGE_CSS}
   <span class="chip div" id="c5"><span class="lbl">5h</span><span class="pct" id="p5">…</span><span class="qbadge" id="q5" style="display:none"></span><span class="sub reset" id="r5"></span></span>
   <span class="chip div" id="cw"><span class="lbl">WK</span><span class="pct" id="pw">…</span><span class="sub reset" id="rw"></span></span>
   <span class="chip" id="gauges" style="display:none;gap:10px"></span>
+  <span class="chip div" id="cx" style="display:none"><span class="lbl">Context</span><span class="pct" id="pcx"></span></span>
   <span class="chip div waiting" id="wait" style="display:none"></span>
   <span class="chip div" id="fresh"><span class="dot" id="dot">●</span><span id="age">…</span></span>
   <span class="spacer"></span>
@@ -240,6 +243,14 @@ ${GAUGE_CSS}
       if (st.five.state === 'exhausted') $('p5').className = 'pct crit';
     } else {
       $('q5').style.display = 'none';
+    }
+    // Context chip: shown in every gauge style; a level of over means the window size is unknown or wrong.
+    const cx = st.context;
+    $('cx').style.display = cx ? '' : 'none';
+    if (cx) {
+      $('pcx').textContent = cx.text;
+      $('pcx').className = 'pct ' + (cx.level === 'over' ? 'crit' : cx.level === 'warn' ? 'hot' : 'ok');
+      $('cx').title = cx.tooltip;
     }
     // A window that reset since the last reading is never shown as current.
     const waiting = f.state === 'waiting' || w.state === 'waiting';

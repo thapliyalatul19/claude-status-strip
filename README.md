@@ -7,6 +7,7 @@ It shows how much of your Claude usage windows you have used, in a thin strip ne
 - 5-hour usage and weekly usage, as a percent **used**,
 - a countdown to each reset,
 - a warning mark when, at your recent pace, you would hit the 5-hour limit before it resets,
+- a **Context** chip: how full the active Claude Code session's context window is (new in 0.4.0),
 - "waiting for a terminal Claude Code reply" instead of an old number once a window has reset.
 
 ![The strip below the chat, with synthetic numbers](images/strip.png)
@@ -52,20 +53,35 @@ Honest limits:
 - There are **no per-model weekly buckets**. Claude Code does not send them.
 - If Claude Code changes the status-line input, this can stop working.
 
+## The Context chip (0.4.0)
+
+The chip shows, for the session the status line last reported: the percent of its context window in use, tokens used / window size, and "about N more messages at the recent pace". Example (made-up numbers): `44% · 437K / 1M · ~19 msgs left`.
+
+![The strip with the Context chip, made-up numbers](images/context.png)
+
+- **Tokens** are those of the newest assistant turn in that session's local transcript file: `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Turns from sub-agents are skipped.
+- **Window size**, in this order: the setting `claudeStatusStrip.contextWindowOverride` if you set it above 0; else `context_window.context_window_size` from the status-line data; else the model id (an id marked `[1m]` or `-1m` is 1,000,000 tokens, any other is 200,000). The tooltip says which one was used.
+- **Messages left** = (window - tokens) / the average growth per message over the last 8 turns. A drop (a `/compact`) is ignored. With no growth to measure it says so.
+- **Above 100%** is never cut to 100. The chip shows `>100%` and the tooltip says the window size is unknown or wrong; set the override.
+- **At 80% or more** the chip turns orange and the tooltip says: write a checkpoint, then `/compact` or start a new chat.
+- Claude Code's own `used_percentage` is measured against the auto-compact window, not the full window, so the strip does not use it for the percent; it is saved but only informational. See [the status-line documentation](https://code.claude.com/docs/en/statusline).
+- The chip follows the **session whose status line ran last**. With two sessions open it shows whichever replied most recently.
+- Like the usage numbers, it needs a **terminal** session (see the first section). Turn it off with `claudeStatusStrip.contextChipEnabled`.
+
 ## Privacy: what is read, written and sent
 
 | | |
 |---|---|
-| Read, always | `~/.claude-status-strip/usage.json` (written by the status-line script). |
+| Read, always | `~/.claude-status-strip/usage.json` (written by the status-line script), and the last 512 KB of the one transcript file (`.jsonl`) that the status line named, to count the Context chip's tokens. Only token counts are used; no message text is shown, stored or sent. |
 | Written, always | `~/.claude-status-strip/usage.json` and a copy of the status-line script in the same folder (by the script and the Set up command). The `claudeStatusStrip.gaugeStyle` setting when you run "Cycle Gauge Style". |
 | Written, never | Your Claude settings, your login file. |
 | Sent | Nothing. |
 | Network, other | The "Open claude.ai Usage Page" command asks VS Code to open that page in your browser. The strip's own page is locked down so it cannot load remote content. |
 | Layout | In pane mode the strip runs VS Code commands that shrink its editor group and refocus the chat (`workbench.action.decreaseViewHeight`, `focusPreviousGroup`). |
 
-The extension reads only the usage file written by the status-line script. It reads no login token and sends nothing over the network.
+The extension reads only the usage file written by the status-line script and that one local transcript. It reads no login token and sends nothing over the network.
 
-The status-line script reads only the JSON Claude Code sends on its standard input. It writes the file atomically (a temporary file in the same folder, then a rename). The folder is created readable by you only (on Linux and macOS).
+The status-line script reads only the JSON Claude Code sends on its standard input. It now also saves the transcript path, model id and context-window size from that input in `usage.json`. If an input has no usage window (for example the first call of a new session), it keeps the usage numbers already in the file and changes only that context part. It writes the file atomically (a temporary file in the same folder, then a rename). The folder is created readable by you only (on Linux and macOS).
 
 ## Commands
 
@@ -84,11 +100,14 @@ The status-line script reads only the JSON Claude Code sends on its standard inp
 | `claudeStatusStrip.statusBarEnabled` | `true` | Show the usage summary in the VS Code status bar. |
 | `claudeStatusStrip.gaugeStyle` | `text` | `text`, `bars` or `rings`. |
 | `claudeStatusStrip.staleAfterMinutes` | `30` | Age after which a reading is marked STALE. |
+| `claudeStatusStrip.contextChipEnabled` | `true` | Show the Context chip. |
+| `claudeStatusStrip.contextWindowOverride` | `0` | Window size in tokens for the Context chip; 0 = automatic. |
 
 ## Tested on
 
-- Windows 11 with Node.js 26, and Linux (Debian container) with Node.js 24: the unit tests pass on both (on Linux the compile and the 6 test files; the credit check needs git and ran on Windows only). `npm test` runs 54 unit checks in 6 files (status-line script, file reader and freshness rules, setup helper, gauges, rate hover, layout guard) plus a check that fails the build on a tool-credit line or a wrong licence claim.
-- Linux (code-server in Docker, headless Chromium): the packaged `.vsix` installed, activated, and drew the strip and status bar from a synthetic usage file. A reading whose 5-hour window had reset showed "waiting for a terminal Claude Code reply" instead of the old percent.
+- Windows 11 with Node.js 26: `npm test` compiles, runs 8 test files (status-line script, file reader and freshness rules, setup helper, gauges, rate hover, layout guard, Context chip, a scan that fails the build if the compiled code contains a network call or a login-token read) and a credit check. The Context chip tests include the case that caused this feature: 436,854 tokens is 44% of a 1,000,000 window, and 169% of a 258,000 window (shown as above 100%, never clamped).
+- 0.4.0 package: `vsce package` built it, and `code --install-extension` installed it into a separate, empty VS Code profile (no error). The Context chip screenshot above was drawn by loading the strip's own page in headless Chrome with made-up data. The extension was **not** activated in a running desktop VS Code window, and no real Claude Code session fed the chip.
+- Not re-run for 0.4.0: the Linux/code-server install and the strip screenshot check below were done on 0.2.0.
 
 ## Not tested
 

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { ContextInput } from './context';
 
 /**
  * Usage data the strip shows. The default source is the file written by bin/status-strip-statusline.js
@@ -18,6 +19,8 @@ export interface Reading {
   fiveHourResetsAt: string | null;
   weeklyPct: number | null;
   weeklyResetsAt: string | null;
+  /** the active session's context data from the status line, or null */
+  context: ContextInput | null;
   source: Source;
   /** ISO time the reading was written */
   writtenAt: string;
@@ -35,6 +38,7 @@ export interface WindowView {
 export interface Settled {
   fiveHour: WindowView;
   weekly: WindowView;
+  context: ContextInput | null;
   source: Source | null;
   writtenAt: string;
   /** older than the stale limit (or written in the future) */
@@ -54,6 +58,14 @@ export function isoOrNull(v: unknown): string | null {
   return secs === null ? null : new Date(secs * 1000).toISOString();
 }
 
+export function parseContext(raw: any): ContextInput | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+  const pos = (v: unknown): number | null => (typeof v === 'number' && isFinite(v) && v > 0 ? v : null);
+  const c = { transcriptPath: str(raw.transcriptPath), modelId: str(raw.modelId), windowSize: pos(raw.windowSize), usedPct: numOrNull(raw.usedPct) };
+  return c.transcriptPath || c.modelId || c.windowSize !== null ? c : null;
+}
+
 export function parseReading(raw: any): Reading | null {
   if (!raw || typeof raw !== 'object' || typeof raw.writtenAt !== 'string') return null;
   return {
@@ -61,6 +73,7 @@ export function parseReading(raw: any): Reading | null {
     fiveHourResetsAt: isoOrNull(raw.fiveHourResetsAt),
     weeklyPct: numOrNull(raw.weeklyPct),
     weeklyResetsAt: isoOrNull(raw.weeklyResetsAt),
+    context: parseContext(raw.context),
     source: 'statusline',
     writtenAt: raw.writtenAt
   };
@@ -89,13 +102,14 @@ function view(pct: number | null, resetsAt: string | null, now: number): WindowV
 export function settle(r: Reading | null, staleAfterMinutes: number, now: number): Settled {
   if (!r) {
     const w: WindowView = { pct: null, resetsAt: null, state: 'waiting' };
-    return { fiveHour: w, weekly: { ...w }, source: null, writtenAt: '', stale: true, missing: true };
+    return { fiveHour: w, weekly: { ...w }, context: null, source: null, writtenAt: '', stale: true, missing: true };
   }
   const ageMs = now - Date.parse(r.writtenAt);
   const limitMs = Math.max(1, staleAfterMinutes) * 60000;
   return {
     fiveHour: view(r.fiveHourPct, r.fiveHourResetsAt, now),
     weekly: view(r.weeklyPct, r.weeklyResetsAt, now),
+    context: r.context,
     source: r.source,
     writtenAt: r.writtenAt,
     stale: !(ageMs >= 0 && ageMs <= limitMs),

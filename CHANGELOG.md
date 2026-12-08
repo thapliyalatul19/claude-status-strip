@@ -1,12 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+- New **Context** chip: percent of the active session's context window in use, tokens used / window, and about how many more messages at the recent pace. Window size comes from the setting `claudeStatusStrip.contextWindowOverride`, else the status-line data, else the model id (1,000,000 for a `[1m]` model, else 200,000). Above 100% it says the window size is unknown or wrong instead of showing 100%. At 80% the tooltip says to write a checkpoint, then `/compact` or start a new chat.
+- The status-line script now also saves `transcript_path`, `model.id` and `context_window` size and percent, and writes a record even when no usage window is present. In that case it keeps the usage numbers and reading time already on file and replaces only the context, so a new session's first call cannot blank the 5-hour and weekly numbers (tested, with a mutant that fails the test).
+- The extension reads the last 512 KB of one local transcript file to count tokens. Still no network call and no login token; a new test scans the compiled code for both.
+- `npm run compile` now deletes `out/` first, so a stale compiled file can no longer end up in the package.
+
 ## 0.2.0
 
 - The source is now TypeScript in `src/`; `out/` is built, not committed.
 - Default data route: Claude Code's documented status-line input, via `bin/status-strip-statusline.js`. New command "Set up status line" shows the settings JSON and never edits your settings file.
 - No network access and no login token: the strip reads only the status-line data.
 - A window that has reset since the last reading shows "waiting for a terminal Claude Code reply" instead of the old percent.
-- Removed: account buttons and account switching, the cache warning, the usage-file format from 0.1.0 (`~/.claude/state/quota/latest.json`), and the history-based hovers.
+- Removed: account buttons and account switching, the cache warning, the usage-file format from 0.1.0, and the history-based hovers.
 - Settings and commands now use the `claudeStatusStrip.` prefix (they were `claudeStatus.`). Re-set any setting you had changed.
 
 ## 0.1.0

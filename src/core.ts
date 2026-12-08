@@ -13,6 +13,7 @@ import {
   settle
 } from './data';
 import { normStyle, nextStyle } from './gauges';
+import { buildChip, readTurns } from './context';
 import { Point, fiveHourCard, freshCard, pushPoint, ratePerHour } from './quotaHover';
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
@@ -66,7 +67,9 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
         series = pushPoint(series, { t: Date.parse(reading.writtenAt), pct: s.fiveHour.pct }, now);
       }
     }
-    paintStatusBar(s);
+    const override = cfg<number>('contextWindowOverride', 0);
+    const chip = cfg<boolean>('contextChipEnabled', true) ? buildChip(s.context, readTurns(s.context?.transcriptPath ?? null), typeof override === 'number' ? override : 0) : null;
+    paintStatusBar(s, chip?.level === 'ok' ? `ctx ${Math.round(chip.pct)}%` : chip ? `ctx ${chip.over ? '>100%' : Math.round(chip.pct) + '%'} !` : null);
 
     const state: StripState = {
       fiveHour: s.fiveHour,
@@ -76,20 +79,21 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       stale: s.stale,
       staleMin: staleAfterMinutes(),
       five: s.fiveHour.state === 'ok' ? fiveHourCard(s.fiveHour.pct, s.fiveHour.resetsAt, ratePerHour(series, now), now) : null,
+      context: chip ? { text: chip.text, tooltip: chip.tooltip, level: chip.level } : null,
       freshTitle: s.missing ? 'No usage reading yet.' : freshCard(s.writtenAt, s.stale, now),
       gaugeStyle: normStyle(cfg<string>('gaugeStyle', 'text'))
     };
     strip.update(state);
   }
 
-  function paintStatusBar(s: Settled): void {
+  function paintStatusBar(s: Settled, ctxText: string | null): void {
     if (!cfg<boolean>('statusBarEnabled', true)) {
       statusItem.hide();
       return;
     }
     const part = (label: string, w: Settled['fiveHour']): string | null =>
       w.state === 'ok' ? `${label} ${fmtPct(w.pct)} (resets ${fmtCountdown(w.resetsAt)})` : w.state === 'waiting' && !s.missing ? `${label} waiting` : null;
-    const parts = [part('5h', s.fiveHour), part('WK', s.weekly)].filter((x): x is string => x !== null);
+    const parts = [part('5h', s.fiveHour), part('WK', s.weekly), ctxText].filter((x): x is string => x !== null);
     const body = parts.length ? parts.join(' · ') : WAITING_TEXT;
     const staleTag = !s.missing && s.stale ? ' · STALE' : '';
     statusItem.text = `$(dashboard) ${body}${staleTag}`;

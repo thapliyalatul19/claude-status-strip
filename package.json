@@ -2,7 +2,7 @@
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code (unofficial)",
 	"description": "Claude Code usage strip for VS Code: 5-hour and weekly usage with reset countdowns, read from Claude Code's documented status-line data. Not affiliated with Anthropic.",
-	"version": "0.2.0",
+	"version": "0.4.0",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
@@ -30,7 +30,7 @@
 	],
 	"main": "./out/extension.js",
 	"scripts": {
-		"compile": "tsc -p ./",
+		"compile": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\" && tsc -p ./",
 		"vscode:prepublish": "npm run compile",
 		"test": "npm run compile && node --test && node scripts/check-credit.js",
 		"package": "vsce package"
@@ -100,6 +100,17 @@
 					],
 					"default": "text",
 					"description": "How the 5h / WK gauges are drawn: text (numbers only), bars or rings. Fill = percent used; the tick/dot = share of the window elapsed."
+				},
+				"claudeStatusStrip.contextChipEnabled": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show the Context chip: how full the active Claude Code session's context window is."
+				},
+				"claudeStatusStrip.contextWindowOverride": {
+					"type": "number",
+					"default": 0,
+					"minimum": 0,
+					"description": "Context window size in tokens for the Context chip. 0 = use the size Claude Code reports, else 1,000,000 for a 1M model id and 200,000 for any other."
 				},
 				"claudeStatusStrip.staleAfterMinutes": {
 					"type": "number",
