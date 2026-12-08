@@ -1,6 +1,10 @@
-# Status Strip for Claude Code (unofficial)
+# Status Strip for Claude Code
 
-An unofficial add-on for VS Code. It is **not made by, endorsed by or affiliated with Anthropic**. "Claude" and "Claude Code" belong to Anthropic. This extension uses no Anthropic logo or icon.
+**Know your limits.** Usage · Context · Capacity
+
+Part of a pair of tools for **Human-Centric Agent Observability**: making AI agents easier to understand, navigate and work with. Status Strip covers resource awareness: the capacity and limits of your agent. Its sibling, Chat Ribbon for Claude Code, covers navigating a chat.
+
+An independent, open-source add-on for VS Code. It is **not made by, endorsed by or affiliated with Anthropic**. "Claude" and "Claude Code" name only the product this works with and belong to Anthropic. This extension uses no Anthropic logo or icon.
 
 It shows how much of your Claude usage windows you have used, in a thin strip next to the Claude Code chat and in the VS Code status bar:
 

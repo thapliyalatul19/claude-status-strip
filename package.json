@@ -1,12 +1,16 @@
 {
 	"name": "claude-status-strip",
-	"displayName": "Status Strip for Claude Code (unofficial)",
-	"description": "Claude Code usage strip for VS Code: 5-hour and weekly usage with reset countdowns, read from Claude Code's documented status-line data. Not affiliated with Anthropic.",
+	"displayName": "Status Strip for Claude Code",
+	"description": "Know your limits. Claude Code usage windows, reset countdowns and context fill, from local data. Unofficial; not affiliated with Anthropic.",
 	"version": "0.4.0",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
 	"icon": "icon.png",
+	"galleryBanner": {
+		"color": "#111827",
+		"theme": "dark"
+	},
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/thapliyalatul19/claude-status-strip"
@@ -16,10 +20,10 @@
 	},
 	"homepage": "https://github.com/thapliyalatul19/claude-status-strip#readme",
 	"keywords": [
-		"claude",
 		"claude code",
 		"usage",
 		"quota",
+		"context window",
 		"status bar"
 	],
 	"engines": {
