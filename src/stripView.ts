@@ -107,8 +107,9 @@ export class StripViewProvider {
     const open = this.host.panel;
     if (open) {
       // reveal() on a pane that is already on screen makes VS Code restore its small editor group to
-      // full height, even with preserveFocus. Only reveal a pane hidden behind another tab.
-      if (!open.visible) open.reveal(open.viewColumn, true);
+      // full height, even with preserveFocus. Only reveal a pane hidden behind another tab, and take focus then:
+      // an active strip is shrunk again by restoreLayout, which hands focus back.
+      if (!open.visible) open.reveal(open.viewColumn, false);
       return;
     }
     try {

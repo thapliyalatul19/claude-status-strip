@@ -152,10 +152,10 @@ async function t(name, f) {
     assert.strictEqual(open.reveals.length, 0, 'reveal() restores the thin editor group to full height');
     assert.deepStrictEqual(ran, []);
   });
-  await t('Show Strip with the pane hidden behind a tab brings it back without taking focus', async () => {
+  await t('Show Strip with the pane hidden behind a tab brings it to the front as the active tab, so the shrink runs', async () => {
     const hidden = fakePanel(false);
     await provider(hidden).openPanel('below');
-    assert.deepStrictEqual(hidden.reveals, [[2, true]]);
+    assert.deepStrictEqual(hidden.reveals, [[2, false]]);
   });
   await t('first Show Strip still makes a thin group', async () => {
     ran.length = 0;
