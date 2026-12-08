@@ -31,6 +31,8 @@ export interface StripState {
   /** 5h hover card + warn/exhausted state (quotaHover.ts) */
   five: { state: 'ok' | 'warn' | 'exhausted'; badge: string; badgeTitle: string; title: string } | null;
   freshTitle: string;
+  /** no usage file at all: setup is the next step */
+  missing?: boolean;
   /** Context chip for the active session (context.ts), or null */
   context?: { text: string; tooltip: string; level: 'ok' | 'warn' | 'over' } | null;
   /** gauge style: text (default) | bars | rings (gauges.ts) */
@@ -318,6 +320,8 @@ ${GAUGE_CSS}
       $('q5').textContent = st.five.badge;
       $('q5').className = 'qbadge ' + st.five.state;
       $('q5').title = st.five.badgeTitle;
+      $('q5').setAttribute('role', 'img');
+      $('q5').setAttribute('aria-label', st.five.badgeTitle);
       if (st.five.state === 'warn') $('p5').className = 'pct warn';
       if (st.five.state === 'exhausted') $('p5').className = 'pct crit';
     } else {
@@ -334,8 +338,8 @@ ${GAUGE_CSS}
     // A window that reset since the last reading is never shown as current.
     const waiting = f.state === 'waiting' || w.state === 'waiting';
     $('wait').style.display = waiting ? '' : 'none';
-    $('wait').textContent = waiting ? waitText('waiting for a terminal Claude Code reply', level) : '';
-    $('wait').title = waiting ? 'waiting for a terminal Claude Code reply' : '';
+    $('wait').textContent = !waiting ? '' : st.missing ? waitText('set up the status line, then reply in a terminal Claude Code session', level, 'set up') : waitText('waiting for a terminal Claude Code reply', level);
+    $('wait').title = !waiting ? '' : st.missing ? st.freshTitle : 'The usage window reset since the last reading, so the old number is hidden. Send a message in a terminal Claude Code session: the strip fills in after its next reply.';
     // Freshness: dot + age; the sentence lives on hover.
     if (st.writtenAt) {
       const ageMin = Math.max(0, Math.floor((Date.now() - Date.parse(st.writtenAt)) / 60000));
@@ -349,7 +353,7 @@ ${GAUGE_CSS}
       $('age').textContent = 'no reading';
       $('dot').textContent = '\\u25CF';
       $('dot').className = 'dot old';
-      $('fresh').title = 'No usage reading yet. Add the status line (command: Claude Status Strip: Set up status line), then send a message in Claude Code.';
+      $('fresh').title = st.freshTitle || 'No usage reading yet. Run Claude Status Strip: Set up status line, then send a message in a terminal Claude Code session.';
     }
     // bars / rings: same numbers, drawn as gauges; text mode is untouched.
     const gs = normStyle(st.gaugeStyle);

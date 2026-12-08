@@ -2,6 +2,13 @@
 
 ## 0.4.0
 
+- **Context against the right window.** With Claude Code 2.1.336 or later the chip uses Claude Code's own percent (`80% of usable window`). Without it the chip says `~44% of full window` and the hover says compaction may happen earlier.
+- The hover now says where the window size came from (set by you, reported by Claude Code, inferred from the model id, unknown); an inferred size shows a `~`.
+- `~19 msgs left` is now `~19 msgs headroom`, described as an estimate. It is hidden when the window size is only inferred or there are too few readings.
+- The hover names the session (title or short id) and its folder name.
+- The 5-hour warning mark has a plain hover ("At your recent pace you would reach the 5-hour limit before it resets (about 3:20 PM)") and a spoken label.
+- Clear next steps when there is no reading ("set up the status line, then reply in a terminal Claude Code session"), when a window has reset, and when the reading is stale (it names the time of the reading).
+- The Set up dialog is now three numbered steps and names the Windows settings path.
 - The 5-hour warning mark now shows in the bars and rings styles too, with the same trigger and hover as in text. On light themes the yellow and red marks are darker.
 - Reset times name the day when the reset is not today (for example "Sat 6:50 PM"), in the strip hovers and the status bar tooltip.
 - The side bar section wraps in every gauge style: bars, rings and a long Context chip are no longer cut off in a narrow side bar.

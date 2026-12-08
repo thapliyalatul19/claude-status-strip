@@ -63,16 +63,20 @@ Honest limits:
 
 ## The Context chip (0.4.0)
 
-The chip shows, for the session the status line last reported: the percent of its context window in use, tokens used / window size, and "about N more messages at the recent pace". Example (made-up numbers): `44% · 437K / 1M · ~19 msgs left`.
+The chip shows, for the session the status line last reported, how full its context window is, in one of two forms (made-up numbers):
+
+- `80% of usable window · 150K` : Claude Code's own figure (Claude Code 2.1.336 or later). It is measured against the point where Claude Code compacts the chat when auto-compact is on.
+- `~44% of full window · 437K / 1M · ~19 msgs headroom` : the strip's own **full-window estimate**, used when Claude Code does not give its figure. Compaction may happen earlier than this, so the real room left can be smaller.
 
 ![The strip with the Context chip, made-up numbers](images/context.png)
 
-- **Tokens** are those of the newest assistant turn in that session's local transcript file: `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Turns from sub-agents are skipped.
-- **Window size**, in this order: the setting `claudeStatusStrip.contextWindowOverride` if you set it above 0; else `context_window.context_window_size` from the status-line data; else the model id (an id marked `[1m]` or `-1m` is 1,000,000 tokens, any other is 200,000). The tooltip says which one was used.
-- **Messages left** = (window - tokens) / the average growth per message over the last 8 turns. A drop (a `/compact`) is ignored. With no growth to measure it says so.
-- **Above 100%** is never cut to 100. The chip shows `>100%` and the tooltip says the window size is unknown or wrong; set the override.
-- **At 80% or more** the chip turns orange and the tooltip says: write a checkpoint, then `/compact` or start a new chat.
-- Claude Code's own `used_percentage` is measured against the auto-compact window, not the full window, so the strip does not use it for the percent; it is saved but only informational. See [the status-line documentation](https://code.claude.com/docs/en/statusline).
+- **Tokens**: Claude Code's own count (`context_window.total_input_tokens`) when it gives one, else those of the newest assistant turn in that session's local transcript file: `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Turns from sub-agents are skipped.
+- **Percent**: Claude Code's `used_percentage` when its version is 2.1.336 or later (it then means "of the compaction window"); otherwise a full-window estimate, marked with `~`. If you set `claudeStatusStrip.contextWindowOverride`, the percent is yours: tokens against your window.
+- **Window size**, in this order: the setting `claudeStatusStrip.contextWindowOverride` if you set it above 0; else `context_window.context_window_size` from the status-line data; else the model id (an id marked `[1m]` or `-1m` is 1,000,000 tokens, any other is 200,000). The hover says which one was used: *set by you*, *reported by Claude Code*, *inferred from the model id* or *unknown*. An inferred or unknown size is shown with a `~` (for example `120K / ~200K`).
+- **Headroom** (`~19 msgs headroom`) = (window - tokens) / the average growth per message over the last 8 turns. It is an estimate: message sizes vary, and it is not a countdown to compaction. A drop (a `/compact`) is ignored. It is hidden when the window size is only inferred, or when there are fewer than 3 growth readings.
+- **Which session**: the hover names the session (its title, else a short id) and its folder name, when Claude Code reports them. Only the folder name is saved, never the full path.
+- **Above 100%** (full-window estimate) is never cut to 100. The chip shows `>100%` and the hover says the window size is unknown or wrong; set the override.
+- **At 80% or more** the chip turns orange and the hover says: write a checkpoint, then `/compact` or start a new chat.
 - The chip follows the **session whose status line ran last**. With two sessions open it shows whichever replied most recently.
 - Like the usage numbers, it needs a **terminal** session (see the first section). Turn it off with `claudeStatusStrip.contextChipEnabled`.
 
@@ -89,7 +93,7 @@ The chip shows, for the session the status line last reported: the percent of it
 
 The extension reads only the usage file written by the status-line script and that one local transcript. It reads no login token and sends nothing over the network.
 
-The status-line script reads only the JSON Claude Code sends on its standard input. It now also saves the transcript path, model id and context-window size from that input in `usage.json`. If an input has no usage window (for example the first call of a new session), it keeps the usage numbers already in the file and changes only that context part. It writes the file atomically (a temporary file in the same folder, then a rename). The folder is created readable by you only (on Linux and macOS).
+The status-line script reads only the JSON Claude Code sends on its standard input. It also saves the transcript path, model id, context-window size and percent, token count, Claude Code version, session id and title, and the folder name (not the full path) from that input in `usage.json`. If an input has no usage window (for example the first call of a new session), it keeps the usage numbers already in the file and changes only that context part. It writes the file atomically (a temporary file in the same folder, then a rename). The folder is created readable by you only (on Linux and macOS).
 
 ## Commands
 

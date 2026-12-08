@@ -63,7 +63,11 @@ export function parseContext(raw: any): ContextInput | null {
   if (!raw || typeof raw !== 'object') return null;
   const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
   const pos = (v: unknown): number | null => (typeof v === 'number' && isFinite(v) && v > 0 ? v : null);
-  const c = { transcriptPath: str(raw.transcriptPath), modelId: str(raw.modelId), windowSize: pos(raw.windowSize), usedPct: numOrNull(raw.usedPct) };
+  const c = {
+    transcriptPath: str(raw.transcriptPath), modelId: str(raw.modelId), windowSize: pos(raw.windowSize), usedPct: numOrNull(raw.usedPct),
+    sessionId: str(raw.sessionId), sessionName: str(raw.sessionName), folder: str(raw.folder),
+    totalInputTokens: pos(raw.totalInputTokens), claudeVersion: str(raw.claudeVersion)
+  };
   return c.transcriptPath || c.modelId || c.windowSize !== null ? c : null;
 }
 
@@ -143,3 +147,5 @@ export function fmtPct(p: number | null): string {
 }
 
 export const WAITING_TEXT = 'waiting for a terminal Claude Code reply';
+/** No usage file at all: the next step is setup, not waiting. */
+export const SETUP_TEXT = 'set up the status line, then reply in a terminal Claude Code session';

@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as path from 'path';
 
 /**
  * The "Context" chip: how full the active Claude Code session's context window is.
@@ -19,9 +20,18 @@ export interface ContextInput {
   windowSize: number | null;
   /** context_window.used_percentage, when the status line reported it (informational; see README) */
   usedPct: number | null;
+  /** which session: id, title and the NAME of its folder, when the status line reported them */
+  sessionId?: string | null;
+  sessionName?: string | null;
+  folder?: string | null;
+  /** context_window.total_input_tokens: Claude Code's own count of tokens in the window */
+  totalInputTokens?: number | null;
+  /** Claude Code version; used_percentage means "of the compaction window" from 2.1.336 */
+  claudeVersion?: string | null;
 }
 
-export type WindowSource = 'setting' | 'statusline' | 'model';
+/** setting: set by you. statusline: reported by Claude Code. model: inferred from the model id. unknown: nothing to infer from. */
+export type WindowSource = 'setting' | 'statusline' | 'model' | 'unknown';
 
 export interface WindowSize {
   size: number;
@@ -50,7 +60,25 @@ export function windowFor(input: ContextInput | null, override: number): WindowS
   const fromInput = posNum(input?.windowSize);
   if (fromInput !== null) return { size: Math.round(fromInput), source: 'statusline' };
   const id = (input?.modelId || '').toLowerCase();
-  return { size: /\[1m\]|[-_]1m\b/.test(id) ? LARGE_WINDOW : DEFAULT_WINDOW, source: 'model' };
+  return { size: /\[1m\]|[-_]1m\b/.test(id) ? LARGE_WINDOW : DEFAULT_WINDOW, source: id ? 'model' : 'unknown' };
+}
+
+/** True when Claude Code's version is at least 2.1.336, where used_percentage became "of the auto-compact window". */
+export function reportsCompactionPct(version: string | null | undefined): boolean {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version || '');
+  if (!m) return false;
+  const v = [Number(m[1]), Number(m[2]), Number(m[3])], need = [2, 1, 336];
+  for (let i = 0; i < 3; i++) if (v[i] !== need[i]) return v[i] > need[i];
+  return true;
+}
+
+/** "Session: <title or short id> · folder <name>" for the hover; a plain line when the data has neither. */
+export function sessionLine(input: ContextInput | null): string {
+  const fromPath = input?.transcriptPath ? path.basename(input.transcriptPath).replace(/\.jsonl$/i, '') : '';
+  const id = input?.sessionId || fromPath;
+  const who = input?.sessionName || (id ? 'id ' + id.slice(0, 8) : '');
+  if (!who && !input?.folder) return 'Session: not reported by this version of Claude Code.';
+  return 'Session: ' + [who, input?.folder ? 'folder ' + input.folder : ''].filter(Boolean).join(' · ') + '.';
 }
 
 export interface TurnUsage {
@@ -107,25 +135,35 @@ export function readTurns(file: string | null): TurnUsage[] {
 
 /** Average growth in tokens per turn over the recent turns. Falls (compaction) are ignored. Null when there is no growth to measure. */
 export function recentPace(turns: TurnUsage[]): number | null {
+  return paceReadings(turns).pace;
+}
+
+/** Fewest growth readings before a message count is shown. */
+export const MIN_GROWTH_READINGS = 3;
+
+/** The recent growth per message and how many growth readings it rests on. */
+export function paceReadings(turns: TurnUsage[]): { pace: number | null; n: number } {
   const recent = turns.slice(-(PACE_TURNS + 1));
   const deltas: number[] = [];
   for (let i = 1; i < recent.length; i++) {
     const d = recent[i].tokens - recent[i - 1].tokens;
     if (d > 0) deltas.push(d);
   }
-  if (!deltas.length) return null;
-  return deltas.reduce((a, b) => a + b, 0) / deltas.length;
+  if (!deltas.length) return { pace: null, n: 0 };
+  return { pace: deltas.reduce((a, b) => a + b, 0) / deltas.length, n: deltas.length };
 }
 
 export interface ChipView {
   tokens: number;
   size: number;
   sizeSource: WindowSource;
-  /** unclamped percent of the window */
+  /** reported: Claude Code's own percent (against the compaction threshold). estimate: tokens against the full window. */
+  basis: 'reported' | 'estimate';
+  /** the percent shown: Claude Code's reported one, or the full-window estimate, unclamped */
   pct: number;
-  /** true above 100: the window size is probably wrong, so no percent is drawn */
+  /** true above 100 in the estimate: the window size is probably wrong, so no percent is drawn */
   over: boolean;
-  /** "about N more messages at the recent pace", or null */
+  /** "about N more messages of headroom at the recent pace", or null (hidden when the size is inferred or the readings are few) */
   messagesLeft: number | null;
   level: 'ok' | 'warn' | 'over';
   /** short text for the chip */
@@ -141,29 +179,60 @@ export function fmtTokens(n: number): string {
 
 const WHAT_TO_DO = 'At 80% or more: write a checkpoint of where you are, then run /compact or start a new chat.';
 
+function windowSourceText(source: WindowSource, input: ContextInput | null): string {
+  switch (source) {
+    case 'setting': return 'set by you (claudeStatusStrip.contextWindowOverride)';
+    case 'statusline': return 'reported by Claude Code (context_window.context_window_size)';
+    case 'model': return `inferred from the model id (${input?.modelId || 'unknown'}), so it is an estimate`;
+    default: return 'unknown (no size reported and no model id), so 200,000 is assumed and the value is an estimate';
+  }
+}
+
 /** Build the chip, or null when there is no turn to measure. */
 export function buildChip(input: ContextInput | null, turns: TurnUsage[], override: number): ChipView | null {
   if (!turns.length) return null;
-  const tokens = turns[turns.length - 1].tokens;
   const win = windowFor(input, override);
-  const pct = (tokens / win.size) * 100;
-  const over = pct > 100;
-  const pace = recentPace(turns);
-  const messagesLeft = !over && pace ? Math.max(0, Math.floor((win.size - tokens) / pace)) : null;
+  const sure = win.source === 'setting' || win.source === 'statusline';
+  // Claude Code's own percent is used when it is there and means "of the compaction threshold" (2.1.336 and later).
+  const reported = input?.usedPct != null && reportsCompactionPct(input.claudeVersion) && win.source !== 'setting';
+  const tokens = reported && input?.totalInputTokens ? input.totalInputTokens : turns[turns.length - 1].tokens;
+  const { pace, n } = paceReadings(turns);
+  const enough = pace !== null && n >= MIN_GROWTH_READINGS;
+  let pct: number;
+  let over = false;
+  let usableSize: number | null = null; // the window the headroom is counted against
+  if (reported) {
+    pct = input!.usedPct as number;
+    usableSize = pct >= 1 ? (tokens * 100) / pct : null;
+  } else {
+    pct = (tokens / win.size) * 100;
+    over = pct > 100;
+    usableSize = sure && !over ? win.size : null; // an inferred window gives no headroom count
+  }
+  const messagesLeft = enough && usableSize ? Math.max(0, Math.floor((usableSize - tokens) / (pace as number))) : null;
   const level: ChipView['level'] = over ? 'over' : pct >= WARN_PCT ? 'warn' : 'ok';
-  const used = `${fmtTokens(tokens)} / ${fmtTokens(win.size)}`;
-  const text = over
-    ? `${used} >100%, window size unknown or wrong`
-    : `${Math.round(pct)}% · ${used}` + (messagesLeft !== null ? ` · ~${messagesLeft} msgs left` : '');
-  const src =
-    win.source === 'setting' ? 'the setting claudeStatusStrip.contextWindowOverride'
-      : win.source === 'statusline' ? 'the status-line data (context_window.context_window_size)'
-        : `the model id (${input?.modelId || 'unknown'})`;
+  const sizeTxt = (sure ? '' : '~') + fmtTokens(win.size);
+  const head = messagesLeft !== null ? ` · ~${messagesLeft} msgs headroom` : '';
+  const text = reported
+    ? `${Math.round(pct)}% of usable window · ${fmtTokens(tokens)}${head}`
+    : over
+      ? `${fmtTokens(tokens)} / ${sizeTxt} >100%, window size unknown or wrong`
+      : `~${Math.round(pct)}% of full window · ${fmtTokens(tokens)} / ${sizeTxt}${head}`;
   const lines = [
-    `Context: ${tokens.toLocaleString('en-US')} tokens in the newest reply of the active session, against a ${win.size.toLocaleString('en-US')}-token window (window size from ${src}).`,
-    over ? '>100%: the window size is unknown or wrong. Set claudeStatusStrip.contextWindowOverride to your real window size.' : `${Math.round(pct)}% used.`,
-    messagesLeft !== null ? `About ${messagesLeft} more messages at the recent pace (${Math.round(pace as number).toLocaleString('en-US')} tokens per message).` : 'Not enough growth yet to estimate the messages left.',
+    `Context: ${tokens.toLocaleString('en-US')} tokens in the newest reply of the active session.`,
+    reported
+      ? `${Math.round(pct)}% is Claude Code's own figure: tokens against the usable window, which is the compaction threshold when auto-compact is on.`
+      : over
+        ? '>100%: the window size is unknown or wrong. Set claudeStatusStrip.contextWindowOverride to your real window size.'
+        : `~${Math.round(pct)}% is a full-window estimate: tokens against a ${win.size.toLocaleString('en-US')}-token window. Compaction may happen earlier than this, so the real room left can be smaller.`,
+    `Full window size${reported ? ' (not used for the percent above)' : ''}: ${win.size.toLocaleString('en-US')} tokens, ${windowSourceText(win.source, input)}.`,
+    sessionLine(input),
+    messagesLeft !== null
+      ? `Headroom: about ${messagesLeft} more messages at recent growth (${Math.round(pace as number).toLocaleString('en-US')} tokens per message). An estimate only: message sizes vary, and it is not a countdown to compaction.`
+      : !sure && !reported
+        ? 'Headroom (messages) is hidden: the window size is only inferred.'
+        : 'Headroom (messages) is hidden until there are at least ' + MIN_GROWTH_READINGS + ' growth readings.',
     WHAT_TO_DO
   ];
-  return { tokens, size: win.size, sizeSource: win.source, pct, over, messagesLeft, level, text, tooltip: lines.join('\n') };
+  return { tokens, size: win.size, sizeSource: win.source, basis: reported ? 'reported' : 'estimate', pct, over, messagesLeft, level, text, tooltip: lines.join('\n') };
 }

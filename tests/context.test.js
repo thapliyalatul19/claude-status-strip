@@ -22,7 +22,7 @@ t('window size: setting beats the status line, which beats the model id', () => 
   assert.deepStrictEqual(ctx.windowFor(input, 500000), { size: 500000, source: 'setting' });
   assert.deepStrictEqual(ctx.windowFor({ ...input, windowSize: null, modelId: 'claude-opus-5-5[1m]' }, 0), { size: 1000000, source: 'model' });
   assert.deepStrictEqual(ctx.windowFor({ ...input, windowSize: null }, 0), { size: 200000, source: 'model' });
-  assert.deepStrictEqual(ctx.windowFor(null, 0), { size: 200000, source: 'model' });
+  assert.deepStrictEqual(ctx.windowFor(null, 0), { size: 200000, source: 'unknown' });
 });
 
 t('tokens = input + cache read + cache creation of the NEWEST assistant turn', () => {
@@ -40,7 +40,9 @@ t('the 1M case: 436,854 tokens is 44% of 1,000,000 (not 100%)', () => {
   const chip = ctx.buildChip({ transcriptPath: 'x.jsonl', modelId: 'm', windowSize: 1000000, usedPct: null }, turns(400000, 436854), 0);
   assert.strictEqual(Math.round(chip.pct), 44);
   assert.strictEqual(chip.over, false);
-  assert.match(chip.text, /^44% · 437K \/ 1M/);
+  assert.match(chip.text, /^~44% of full window · 437K \/ 1M/);
+  assert.match(chip.tooltip, /full-window estimate/);
+  assert.match(chip.tooltip, /Compaction may happen earlier/);
   assert.strictEqual(chip.level, 'ok');
 });
 
@@ -77,7 +79,8 @@ t('messages left: window minus used, divided by the recent growth per message', 
   // growth 10K per message; 100K left -> about 10
   const chip = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: 200000, usedPct: null }, turns(70000, 80000, 90000, 100000), 0);
   assert.strictEqual(chip.messagesLeft, 10);
-  assert.match(chip.text, /~10 msgs left/);
+  assert.match(chip.text, /~10 msgs headroom/);
+  assert.match(chip.tooltip, /not a countdown to compaction/);
 });
 
 t('pace ignores a drop (a /compact) and is null without growth', () => {
@@ -86,7 +89,7 @@ t('pace ignores a drop (a /compact) and is null without growth', () => {
   assert.strictEqual(ctx.recentPace(turns(90000, 50000)), null);
   const chip = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: 200000, usedPct: null }, turns(5000), 0);
   assert.strictEqual(chip.messagesLeft, null);
-  assert.match(chip.tooltip, /Not enough growth/);
+  assert.match(chip.tooltip, /Headroom \(messages\) is hidden until there are at least 3 growth readings/);
 });
 
 t('no turns: no chip', () => {
@@ -112,7 +115,7 @@ t('readTurns reads a real file and follows it as it grows; a huge file is read f
 
 t('status-line script records transcript path, model id, window size and percent', () => {
   const rec = sl.buildRecord({ transcript_path: '/p/s.jsonl', model: { id: 'claude-opus-5-5[1m]' }, context_window: { context_window_size: 1000000, used_percentage: 44 }, rate_limits: { five_hour: { used_percentage: 3, resets_at: 1800000000 } } }, Date.now());
-  assert.deepStrictEqual(rec.context, { transcriptPath: '/p/s.jsonl', modelId: 'claude-opus-5-5[1m]', windowSize: 1000000, usedPct: 44 });
+  assert.deepStrictEqual(rec.context, { transcriptPath: '/p/s.jsonl', modelId: 'claude-opus-5-5[1m]', windowSize: 1000000, usedPct: 44, sessionId: null, sessionName: null, folder: null, totalInputTokens: null, claudeVersion: null });
   assert.strictEqual(rec.fiveHourPct, 3);
 });
 
@@ -157,6 +160,90 @@ t('the extension reads the context back from the file; a file without it still l
   fs.writeFileSync(f, JSON.stringify({ fiveHourPct: 1, writtenAt: new Date().toISOString() }));
   assert.strictEqual(data.readUsageFile(f).context, null);
   assert.strictEqual(data.settle(null, 30, Date.now()).context, null);
+});
+
+t('item 1: Claude Code\'s own percent (2.1.336+) is used and labelled usable window; older or missing version gives a full-window estimate', () => {
+  const base = { transcriptPath: 'x.jsonl', modelId: 'claude-opus-5-5', windowSize: 200000, usedPct: 62, totalInputTokens: 124000 };
+  const rep = ctx.buildChip({ ...base, claudeVersion: '2.1.340' }, turns(100000, 110000, 120000, 124000), 0);
+  assert.strictEqual(rep.basis, 'reported');
+  assert.strictEqual(Math.round(rep.pct), 62);
+  assert.match(rep.text, /^62% of usable window · 124K/);
+  assert.match(rep.tooltip, /Claude Code's own figure/);
+  const old = ctx.buildChip({ ...base, claudeVersion: '2.1.300' }, turns(100000, 110000, 120000, 124000), 0);
+  assert.strictEqual(old.basis, 'estimate');
+  assert.match(old.text, /^~62% of full window/);
+  const none = ctx.buildChip({ ...base, claudeVersion: null }, turns(124000), 0);
+  assert.strictEqual(none.basis, 'estimate');
+  assert.strictEqual(ctx.reportsCompactionPct('2.1.336'), true);
+  assert.strictEqual(ctx.reportsCompactionPct('2.1.335'), false);
+  assert.strictEqual(ctx.reportsCompactionPct('2.2.0'), true);
+  assert.strictEqual(ctx.reportsCompactionPct('3.0.0-beta'), true);
+  assert.strictEqual(ctx.reportsCompactionPct(null), false);
+  // a size you set yourself wins: the percent is then yours, against your window
+  const set = ctx.buildChip({ ...base, claudeVersion: '2.1.340' }, turns(124000), 500000);
+  assert.strictEqual(set.basis, 'estimate');
+  assert.strictEqual(Math.round(set.pct), 25);
+});
+
+t('RED arm: with Claude Code\'s percent ignored, 124K of 200K reads 62% for both bases - the usable-window case must differ when the threshold is lower', () => {
+  // compaction threshold at 155K: 124K is 80% of usable, 62% of the full window
+  const rep = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: 200000, usedPct: 80, totalInputTokens: 124000, claudeVersion: '2.1.340' }, turns(124000), 0);
+  const est = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: 200000, usedPct: 80, totalInputTokens: 124000, claudeVersion: '2.1.100' }, turns(124000), 0);
+  assert.strictEqual(rep.level, 'warn');
+  assert.strictEqual(est.level, 'ok');
+  assert.notStrictEqual(Math.round(rep.pct), Math.round(est.pct));
+});
+
+t('item 2: where the window size came from, and a "~" on an inferred one', () => {
+  const t3 = turns(70000, 80000, 90000, 100000);
+  const mk = (extra, ov) => ctx.buildChip({ transcriptPath: 'x', modelId: 'claude-opus-5-5', windowSize: null, usedPct: null, ...extra }, t3, ov || 0);
+  assert.match(mk({ windowSize: 200000 }).tooltip, /reported by Claude Code/);
+  assert.match(mk({}, 200000).tooltip, /set by you/);
+  const inf = mk({});
+  assert.match(inf.tooltip, /inferred from the model id \(claude-opus-5-5\), so it is an estimate/);
+  assert.match(inf.text, /\/ ~200K/);
+  const unk = mk({ modelId: null });
+  assert.strictEqual(unk.sizeSource, 'unknown');
+  assert.match(unk.tooltip, /unknown \(no size reported/);
+  assert.doesNotMatch(mk({ windowSize: 200000 }).text, /~200K/);
+});
+
+t('item 3: the message count is called headroom, and hidden when the size is inferred or the readings are few', () => {
+  const t3 = turns(70000, 80000, 90000, 100000);
+  const sure = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: 200000, usedPct: null }, t3, 0);
+  assert.match(sure.text, / · ~10 msgs headroom$/);
+  assert.doesNotMatch(sure.text, /left/);
+  const inferred = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: null, usedPct: null }, t3, 0);
+  assert.strictEqual(inferred.messagesLeft, null);
+  assert.doesNotMatch(inferred.text, /headroom/);
+  assert.match(inferred.tooltip, /hidden: the window size is only inferred/);
+  const few = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: 200000, usedPct: null }, turns(70000, 80000, 90000), 0);
+  assert.strictEqual(few.messagesLeft, null);
+  assert.doesNotMatch(few.text, /headroom/);
+  assert.strictEqual(ctx.paceReadings(t3).n, 3);
+});
+
+t('item 4: the hover names the session (title or short id) and its folder, or says it is not reported', () => {
+  const t1 = turns(50000);
+  const full = ctx.buildChip({ transcriptPath: '/p/abcdef12-3456.jsonl', modelId: 'm', windowSize: 200000, usedPct: null, sessionId: 'abcdef12-3456', sessionName: 'Fix the login bug', folder: 'my-app' }, t1, 0);
+  assert.match(full.tooltip, /Session: Fix the login bug · folder my-app\./);
+  const idOnly = ctx.buildChip({ transcriptPath: '/p/abcdef12-3456.jsonl', modelId: 'm', windowSize: 200000, usedPct: null, folder: 'my-app' }, t1, 0);
+  assert.match(idOnly.tooltip, /Session: id abcdef12 · folder my-app\./);
+  const none = ctx.buildChip({ transcriptPath: null, modelId: 'm', windowSize: 200000, usedPct: null }, t1, 0);
+  assert.match(none.tooltip, /Session: not reported by this version of Claude Code\./);
+});
+
+t('status-line script records session id, title, folder NAME only, token count and version', () => {
+  const rec = sl.buildRecord({ transcript_path: '/p/s.jsonl', session_id: 'abc123', session_name: 'My chat', cwd: 'D:\\dev\\proj\\', workspace: { current_dir: '/home/you/code/app' }, version: '2.1.340', model: { id: 'm' }, context_window: { total_input_tokens: 5000, used_percentage: 3 } }, Date.now());
+  assert.strictEqual(rec.context.sessionId, 'abc123');
+  assert.strictEqual(rec.context.sessionName, 'My chat');
+  assert.strictEqual(rec.context.folder, 'app');
+  assert.strictEqual(rec.context.totalInputTokens, 5000);
+  assert.strictEqual(rec.context.claudeVersion, '2.1.340');
+  assert.ok(!JSON.stringify(rec).includes('/home/me'), 'the full folder path is not stored');
+  const win = sl.buildRecord({ transcript_path: '/p/s.jsonl', cwd: 'D:\\dev\\proj\\' }, Date.now());
+  assert.strictEqual(win.context.folder, 'proj');
+  assert.strictEqual(data.parseContext(rec.context).folder, 'app');
 });
 
 t('fmtTokens', () => {

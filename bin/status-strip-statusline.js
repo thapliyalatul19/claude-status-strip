@@ -42,11 +42,22 @@ function contextOf(input) {
   if (!input || typeof input !== 'object') return null;
   const cw = input.context_window && typeof input.context_window === 'object' ? input.context_window : {};
   const size = num(cw.context_window_size);
+  const str = (v) => (typeof v === 'string' && v ? v : null);
+  const total = num(cw.total_input_tokens);
+  const ws = input.workspace && typeof input.workspace === 'object' ? input.workspace : {};
+  const dir = str(ws.current_dir) || str(input.cwd);
   const c = {
-    transcriptPath: typeof input.transcript_path === 'string' && input.transcript_path ? input.transcript_path : null,
+    transcriptPath: str(input.transcript_path),
     modelId: input.model && typeof input.model.id === 'string' && input.model.id ? input.model.id : null,
     windowSize: size !== null && size > 0 ? size : null,
-    usedPct: num(cw.used_percentage)
+    usedPct: num(cw.used_percentage),
+    // Which session this is: only its id, its title and the NAME of its folder (never the full path).
+    sessionId: str(input.session_id),
+    sessionName: str(input.session_name),
+    folder: dir ? dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || null : null,
+    // Claude Code's own count of tokens in the context window, and its version (the meaning of used_percentage changed in 2.1.336).
+    totalInputTokens: total !== null && total > 0 ? total : null,
+    claudeVersion: str(input.version)
   };
   return c.transcriptPath ? c : null; // without a transcript there is nothing to measure
 }

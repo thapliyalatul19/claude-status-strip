@@ -85,7 +85,13 @@ export function fiveHourCard(pct: number | null, resetsAt: string | null, rate: 
     return { state: 'exhausted', badge: '?', badgeTitle: `Quota reached,${tail || ' reset time unknown'}.`, title: lines.join('\n') };
   }
   if (toLimitMin != null && !isNaN(toResetMin) && toLimitMin < toResetMin) {
-    return { state: 'warn', badge: '?', badgeTitle: `Predicted to reach limit in ~${mins(toLimitMin)}, before the window resets.`, title: lines.join('\n') };
+    const at = resetClock(now + toLimitMin * 60000, now);
+    return {
+      state: 'warn',
+      badge: '?',
+      badgeTitle: `At your recent pace you would reach the 5-hour limit before it resets (about ${at}, in ~${mins(toLimitMin)}).`,
+      title: lines.join('\n')
+    };
   }
   return { state: 'ok', badge: '', badgeTitle: '', title: lines.join('\n') };
 }
@@ -93,12 +99,16 @@ export function fiveHourCard(pct: number | null, resetsAt: string | null, rate: 
 /** Hover for the "updated" dot: when the reading was written, where it came from, and whether it is stale. */
 export function freshCard(writtenAt: string, stale: boolean, now: number): string {
   const t = Date.parse(writtenAt);
-  if (isNaN(t)) return 'No usage reading yet.';
+  if (isNaN(t)) return NO_READING;
   const ago = Math.max(0, (now - t) / 60000);
   return [
     `Last reading: ${clock(t)} (${mins(ago)} ago), from the Claude Code status line.`,
     stale
-      ? 'Status: STALE. The status line updates only while a Claude Code session is replying.'
+      ? `Status: STALE. The reading is from ${clock(t)}; waiting for a new reply. The status line updates only while a terminal Claude Code session is replying, so send a message there.`
       : 'Status: fresh.'
   ].join('\n');
 }
+
+/** Hover when the usage file does not exist: what to do, in order. */
+export const NO_READING =
+  'No usage reading yet. 1) Run "Claude Status Strip: Set up status line" and add the JSON it shows to ~/.claude/settings.json. 2) Open a terminal Claude Code session (run claude in a terminal) and send a message. The strip fills in after the first reply.';

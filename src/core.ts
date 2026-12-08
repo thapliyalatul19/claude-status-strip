@@ -5,6 +5,7 @@ import {
   Settled,
   USAGE_DIR,
   USAGE_FILE,
+  SETUP_TEXT,
   WAITING_TEXT,
   fmtCountdown,
   fmtPct,
@@ -14,7 +15,7 @@ import {
 } from './data';
 import { normStyle, nextStyle } from './gauges';
 import { buildChip, readTurns } from './context';
-import { fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
+import { NO_READING, fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
 
@@ -83,7 +84,8 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       staleMin: staleAfterMinutes(),
       five: s.fiveHour.state === 'ok' ? fiveHourCard(s.fiveHour.pct, s.fiveHour.resetsAt, ratePerHour(sinceWindowStart(series, s.fiveHour.resetsAt), now), now) : null,
       context: chip ? { text: chip.text, tooltip: chip.tooltip, level: chip.level } : null,
-      freshTitle: s.missing ? 'No usage reading yet.' : freshCard(s.writtenAt, s.stale, now),
+      missing: s.missing,
+      freshTitle: s.missing ? NO_READING : freshCard(s.writtenAt, s.stale, now),
       gaugeStyle: normStyle(cfg<string>('gaugeStyle', 'text'))
     };
     strip.update(state);
@@ -97,7 +99,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     const part = (label: string, w: Settled['fiveHour']): string | null =>
       w.state === 'ok' ? `${label} ${fmtPct(w.pct)} (resets ${fmtCountdown(w.resetsAt)})` : w.state === 'waiting' && !s.missing ? `${label} waiting` : null;
     const parts = [part('5h', s.fiveHour), part('WK', s.weekly), ctxText].filter((x): x is string => x !== null);
-    const body = parts.length ? parts.join(' · ') : WAITING_TEXT;
+    const body = parts.length ? parts.join(' · ') : s.missing ? 'set up status line' : WAITING_TEXT;
     const staleTag = !s.missing && s.stale ? ' · STALE' : '';
     statusItem.text = `$(dashboard) ${body}${staleTag}`;
     const worst = Math.max(s.fiveHour.pct ?? 0, s.weekly.pct ?? 0);
@@ -108,7 +110,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     const md = new vscode.MarkdownString(undefined, true);
     md.appendMarkdown('**Claude Status Strip**\n\n');
     if (s.missing) {
-      md.appendMarkdown(`_${WAITING_TEXT}. Run **Claude Status Strip: Set up status line** if you have not yet._\n\n`);
+      md.appendMarkdown('_No usage reading yet._\n\n1. Run **Claude Status Strip: Set up status line** and add the JSON it shows to `~/.claude/settings.json`.\n2. Open a terminal Claude Code session and send a message.\n\n');
     } else {
       const row = (name: string, w: { state: string; pct: number | null; resetsAt: string | null }) =>
         w.state === 'ok' ? `| ${name} | ${fmtPct(w.pct)} | ${fmtCountdown(w.resetsAt)} (${fmtResetClock(w.resetsAt)}) |\n`
@@ -134,16 +136,19 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     }
     const snippet = statusLineSnippet(script);
     const detail = [
-      'Add this to ~/.claude/settings.json. This command does not edit that file.',
+      'Steps. This command does not edit your Claude settings; you paste the entry yourself.',
+      '1. Click "Copy JSON" (or copy the entry below).',
+      '2. Open your Claude settings file: ~/.claude/settings.json (on Windows: C:\\Users\\<you>\\.claude\\settings.json). Paste the entry inside the top-level { }, with a comma between it and its neighbours. Save.',
+      '3. Open a terminal and start Claude Code (run: claude). Send a message. The strip fills in after the first reply.',
       '',
       snippet,
       '',
+      'Needs Node.js on your PATH (run: node --version).',
       copied
         ? `The script was copied to ${script}, so this entry keeps working after extension updates.`
         : 'The script could not be copied, so this points inside the extension folder. It will break when the extension updates.',
-      '',
       'Already have a statusLine? Keep it by appending  --then "<your existing command>"  inside the command string.',
-      'Then send a message in Claude Code: the strip fills in after the first reply.'
+      'Chats in the VS Code Claude panel do not run the status line, so the strip fills in from terminal sessions only.'
     ].join('\n');
     watchUsage();
     const pick = await vscode.window.showInformationMessage('Claude Status Strip: set up the status line', { modal: true, detail }, 'Copy JSON');
@@ -163,7 +168,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     ];
     const s = settle(readUsageFile(), staleAfterMinutes(), Date.now());
     const sel = await vscode.window.showQuickPick(items, {
-      title: s.missing ? `Claude Status Strip — ${WAITING_TEXT}` : `Claude — 5h ${fmtPct(s.fiveHour.pct)} · wk ${fmtPct(s.weekly.pct)}${s.stale ? ' · STALE' : ''}`
+      title: s.missing ? `Claude Status Strip — ${SETUP_TEXT}` : `Claude — 5h ${fmtPct(s.fiveHour.pct)} · wk ${fmtPct(s.weekly.pct)}${s.stale ? ' · STALE' : ''}`
     });
     if (sel) await vscode.commands.executeCommand(sel.cmd);
   }

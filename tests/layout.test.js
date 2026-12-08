@@ -80,10 +80,10 @@ async function t(name, f) {
   });
   await t('lower-priority text shortens or drops first', () => {
     const f = require('../out/fit.js');
-    const full = '44% · 437K / 1M · ~19 msgs left';
+    const full = '~44% of full window · 437K / 1M · ~19 msgs headroom';
     assert.strictEqual(f.contextText(full, 0), full);
-    assert.strictEqual(f.contextText(full, 1), '44% · 437K / 1M');
-    assert.strictEqual(f.contextText(full, 4), '44%');
+    assert.strictEqual(f.contextText(full, 1), '~44% of full window · 437K / 1M');
+    assert.strictEqual(f.contextText(full, 4), '~44% of full window');
     const over = '1.2M / 1M >100%, window size unknown or wrong';
     assert.strictEqual(f.contextText(over, 0), over);
     assert.strictEqual(f.contextText(over, 1), '1.2M / 1M >100%');
@@ -99,6 +99,7 @@ async function t(name, f) {
     const w = 'waiting for a terminal Claude Code reply';
     assert.strictEqual(f.waitText(w, 4), w);
     assert.strictEqual(f.waitText(w, 5), 'waiting');
+    assert.strictEqual(f.waitText('set up the status line, then reply in a terminal Claude Code session', 5, 'set up'), 'set up');
   });
   await t('fit stops at the first level that fits and never passes the last', () => {
     const f = require('../out/fit.js');
@@ -120,7 +121,7 @@ async function t(name, f) {
     const textWidth = () => ['p5', 'r5', 'pw', 'rw', 'pcx', 'age'].reduce((a, k) => a + (els[k] ? els[k].textContent.length : 0), 0) * 7;
     const el = (id) => els[id] || (els[id] = {
       textContent: '', title: '', className: '', innerHTML: '', style: {},
-      addEventListener() {}, querySelectorAll: () => [],
+      addEventListener() {}, querySelectorAll: () => [], attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
       clientWidth: width, get scrollWidth() { return textWidth(); }
     });
     const body = { classList: { contains: (c) => html.includes('<body class="' + c + '">'), toggle() {} } };
@@ -136,18 +137,31 @@ async function t(name, f) {
     handlers.message({ data: { type: 'state', data: {
       fiveHour: { pct: 23, resetsAt: soon, state: 'ok' }, weekly: { pct: 61, resetsAt: soon, state: 'ok' },
       writtenAt: new Date().toISOString(), stale: false, staleMin: 30, five: null, freshTitle: '',
-      context: { text: '44% · 437K / 1M · ~19 msgs left', tooltip: '', level: 'ok' }, gaugeStyle: 'text', ...over } } });
+      context: { text: '~44% of full window · 437K / 1M · ~19 msgs headroom', tooltip: '', level: 'ok' }, gaugeStyle: 'text', ...over } } });
     return els;
   }
+  await t('item 5: the text-mode ? mark has a spoken label equal to its hover; item 6: setup state names the next step', () => {
+    const warn = { state: 'warn', badge: '?', badgeTitle: 'At your recent pace you would reach the 5-hour limit before it resets (about 3:20 PM).', title: 'card' };
+    const els = runPage(viewHtml, 300, { five: warn });
+    assert.strictEqual(els.q5.attrs['aria-label'], warn.badgeTitle);
+    assert.strictEqual(els.q5.attrs.role, 'img');
+    const none = runPage(viewHtml, 600, { missing: true, writtenAt: '', stale: true, fiveHour: { pct: null, resetsAt: null, state: 'waiting' }, weekly: { pct: null, resetsAt: null, state: 'waiting' }, context: null, freshTitle: 'No usage reading yet. 1) Run setup. 2) Open a terminal Claude Code session.' });
+    assert.match(none.wait.textContent, /^set up the status line, then reply in a terminal Claude Code session$/);
+    assert.match(none.wait.title, /1\) Run setup/);
+    assert.match(none.fresh.title, /2\) Open a terminal Claude Code session/);
+    const reset = runPage(viewHtml, 600, { fiveHour: { pct: null, resetsAt: new Date(Date.now() - 60000).toISOString(), state: 'waiting' } });
+    assert.match(reset.wait.textContent, /^waiting for a terminal Claude Code reply$/);
+    assert.match(reset.wait.title, /Send a message in a terminal Claude Code session/);
+  });
   await t('the pane draws the numbers and shortens only as far as needed', () => {
     const wide = runPage(paneHtml, 2000);
     assert.strictEqual(wide.p5.textContent, '23%');
-    assert.match(wide.pcx.textContent, /msgs left/);
+    assert.match(wide.pcx.textContent, /msgs headroom/);
     const narrow = runPage(paneHtml, 150);
     assert.strictEqual(narrow.p5.textContent, '23%');
-    assert.strictEqual(narrow.pcx.textContent, '44%');
+    assert.strictEqual(narrow.pcx.textContent, '~44% of full window');
     const side = runPage(viewHtml, 150);
-    assert.match(side.pcx.textContent, /msgs left/, 'the side bar shows everything');
+    assert.match(side.pcx.textContent, /msgs headroom/, 'the side bar shows everything');
     assert.match(side.r5.textContent, /^resets /);
   });
 

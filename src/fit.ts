@@ -14,7 +14,7 @@ const LAST = 8;
 export const FIT_MAX = LAST;
 
 export function contextText(text: string, level: number): string {
-  let s = level >= 1 ? text.replace(/ · ~\d+ msgs left$/, '').replace(/, window size unknown or wrong$/, '') : text;
+  let s = level >= 1 ? text.replace(/ · ~\d+ msgs headroom$/, '').replace(/, window size unknown or wrong$/, '') : text;
   if (level >= 4) s = />100%/.test(s) ? '>100%' : s.split(' · ')[0];
   return s;
 }
@@ -31,8 +31,8 @@ export function ageText(past: boolean, age: string, level: number): string {
   return level >= 3 ? age : 'Updated ' + age;
 }
 
-export function waitText(full: string, level: number): string {
-  return level >= 5 ? 'waiting' : full;
+export function waitText(full: string, level: number, short?: string): string {
+  return level >= 5 ? short || 'waiting' : full;
 }
 
 export function fitLevel(apply: (level: number) => void, fits: () => boolean): number {

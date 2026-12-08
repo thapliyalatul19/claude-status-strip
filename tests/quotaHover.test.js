@@ -15,7 +15,7 @@ const resetIn2h = new Date(now + 120 * 60000).toISOString();
 let c = fiveHourCard(70, resetIn2h, 30, now); // 30%/h -> 100% in 60 min < 120 min to reset
 assert.strictEqual(c.state, 'warn');
 assert.strictEqual(c.badge, '?');
-assert.match(c.badgeTitle, /Predicted to reach limit in ~1h 0m/);
+assert.match(c.badgeTitle, /^At your recent pace you would reach the 5-hour limit before it resets \(about .+, in ~1h 0m\)\.$/);
 assert.match(c.title, /based on last 3 h/);
 // 5 RED CONTROL: same rate but reset comes first -> ok, no badge
 c = fiveHourCard(70, new Date(now + 30 * 60000).toISOString(), 30, now);
@@ -36,4 +36,10 @@ let pts = pushPoint([at(200, 5), at(30, 10)], at(30, 10), now);
 assert.deepStrictEqual(pts.map((p) => p.pct), [10]);
 pts = pushPoint(pts, at(0, 12), now);
 assert.strictEqual(pts.length, 2);
-console.log('quotaHover: 9/9 passed');
+// 10 stale hover names the reading time and the next step; the no-reading hover lists the steps in order
+const stale = freshCard(new Date(now - 90 * 60000).toISOString(), true, now);
+assert.match(stale, /STALE. The reading is from .+; waiting for a new reply. .*terminal Claude Code session/);
+const { NO_READING } = require('../out/quotaHover.js');
+assert.match(NO_READING, /1\) Run "Claude Status Strip: Set up status line".*2\) Open a terminal Claude Code session/);
+assert.strictEqual(freshCard('', false, now), NO_READING);
+console.log('quotaHover: 10/10 passed');
