@@ -279,6 +279,10 @@ async function t(name, f) {
     assert.match(css, /body\.vscode-light \.qbadge\.exhausted\s*\{\s*color:\s*color-mix\(in srgb, var\(--vscode-charts-red\) 85%, var\(--vscode-foreground\)\)/);
     assert.match(css, /body\.vscode-light \.qbadge\.warn\s*\{\s*color:\s*color-mix\(in srgb, var\(--vscode-charts-yellow\) 60%, var\(--vscode-foreground\)\)/);
   });
+  await t('the tightest pane level also closes up the space inside a gauge, so the warning mark does not push WK off', () => {
+    assert.match(css, /body\.pane\.tight \.gauge, body\.pane\.tight \.gauge \.g-row\s*\{\s*gap:\s*3px/);
+    assert.match(css, /body\.pane\.tight \.gauge \.pct\s*\{\s*min-width:\s*0/);
+  });
   await t('the hover names the day of a reset that is not today', () => {
     const now = new Date(2026, 11, 8, 15, 0).getTime();
     const sat = new Date(2026, 11, 12, 18, 50), today = new Date(2026, 11, 8, 18, 50);

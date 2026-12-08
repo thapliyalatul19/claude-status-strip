@@ -234,6 +234,8 @@ ${GAUGE_CSS}
   body.pane .btn { flex: none; }
   body.pane.tight .row, body.pane.tight #chips, body.pane.tight #gauges { gap: 6px !important; }
   body.pane.tight .div { padding-left: 6px; }
+  body.pane.tight .gauge, body.pane.tight .gauge .g-row { gap: 3px; }
+  body.pane.tight .gauge .pct { min-width: 0; }
   body.pane.tight .gauge.bar .g-track { min-width: 40px; }
 </style></head>
 <body class="${pane ? 'pane' : ''}">
