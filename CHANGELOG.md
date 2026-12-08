@@ -2,6 +2,8 @@
 
 ## 0.4.0
 
+- The 5-hour warning mark now shows in the bars and rings styles too, with the same trigger and hover as in text. On light themes the yellow and red marks are darker.
+- Reset times name the day when the reset is not today (for example "Sat 6:50 PM"), in the strip hovers and the status bar tooltip.
 - The side bar section wraps in every gauge style: bars, rings and a long Context chip are no longer cut off in a narrow side bar.
 - Hovers: with no reading yet they say so, and they say what the colour means (how much is used in text, pace in bars and rings).
 - Menu: "Show strip below the chat" is written like "Show strip above the chat".

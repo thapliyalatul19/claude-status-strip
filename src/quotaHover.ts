@@ -4,6 +4,8 @@
  * Readings from before the current 5-hour window are not used; a drop in the percentage also restarts the series. Pure helpers, unit-tested in tests/quotaHover.test.js.
  */
 
+import { resetClock } from './resetClock';
+
 export interface Point { t: number; pct: number }
 
 export const RATE_WINDOW_MIN = 180;
@@ -67,7 +69,7 @@ export function fiveHourCard(pct: number | null, resetsAt: string | null, rate: 
   const toResetMin = isNaN(reset) ? NaN : (reset - now) / 60000;
   const lines: string[] = [];
   lines.push(`5-hour window: ${pct == null ? '?' : Math.round(pct) + '%'} used.`);
-  lines.push(isNaN(reset) ? 'Resets: unknown.' : `Resets at ${clock(reset)} (in ${mins(toResetMin)}).`);
+  lines.push(isNaN(reset) ? 'Resets: unknown.' : `Resets at ${resetClock(reset, now)} (in ${mins(toResetMin)}).`);
   let toLimitMin: number | null = null;
   if (rate != null && pct != null) {
     lines.push(`Current rate: ${rate.toFixed(1)}% per hour, based on last 3 h.`);
@@ -79,7 +81,7 @@ export function fiveHourCard(pct: number | null, resetsAt: string | null, rate: 
     lines.push('Current rate: not enough readings in the last 3 h yet.');
   }
   if (pct != null && pct >= 100) {
-    const tail = isNaN(reset) ? '' : ` resets in ${mins(toResetMin)} (${clock(reset)})`;
+    const tail = isNaN(reset) ? '' : ` resets in ${mins(toResetMin)} (${resetClock(reset, now)})`;
     return { state: 'exhausted', badge: '?', badgeTitle: `Quota reached,${tail || ' reset time unknown'}.`, title: lines.join('\n') };
   }
   if (toLimitMin != null && !isNaN(toResetMin) && toLimitMin < toResetMin) {

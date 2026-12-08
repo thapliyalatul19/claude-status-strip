@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as os from 'os';
+import { resetClock } from './resetClock';
 import * as path from 'path';
 import { ContextInput } from './context';
 
@@ -131,14 +132,10 @@ export function fmtCountdown(iso: string | null, now: number = Date.now()): stri
   return `${m}m`;
 }
 
-export function fmtResetClock(iso: string | null): string {
+export function fmtResetClock(iso: string | null, now: number = Date.now(), locale?: string): string {
   if (!iso) return '';
   const t = Date.parse(iso);
-  if (isNaN(t)) return '';
-  const dt = new Date(t);
-  const sameDay = new Date().toDateString() === dt.toDateString();
-  const clock = dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return sameDay ? clock : `${dt.toLocaleDateString([], { weekday: 'short' })} ${clock}`;
+  return isNaN(t) ? '' : resetClock(t, now, locale);
 }
 
 export function fmtPct(p: number | null): string {

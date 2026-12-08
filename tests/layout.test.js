@@ -114,7 +114,8 @@ async function t(name, f) {
   });
 
   // Run the page script against a stand-in document: a name that only exists in Node would throw here.
-  function runPage(html, width, over) {
+  // `nowMs` fixes the page's clock.
+  function runPage(html, width, over, nowMs) {
     const els = {};
     const textWidth = () => ['p5', 'r5', 'pw', 'rw', 'pcx', 'age'].reduce((a, k) => a + (els[k] ? els[k].textContent.length : 0), 0) * 7;
     const el = (id) => els[id] || (els[id] = {
@@ -125,8 +126,12 @@ async function t(name, f) {
     const body = { classList: { contains: (c) => html.includes('<body class="' + c + '">'), toggle() {} } };
     const handlers = {};
     const js = html.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1];
-    new Function('document', 'window', 'acquireVsCodeApi', 'setInterval', js)(
-      { getElementById: el, body }, { addEventListener: (k, f) => { handlers[k] = f; } }, () => ({ postMessage() {} }), () => 0);
+    const PageDate = nowMs === undefined ? Date : class extends Date {
+      constructor(...a) { super(...(a.length ? a : [nowMs])); }
+      static now() { return nowMs; }
+    };
+    new Function('document', 'window', 'acquireVsCodeApi', 'setInterval', 'Date', js)(
+      { getElementById: el, body }, { addEventListener: (k, f) => { handlers[k] = f; } }, () => ({ postMessage() {} }), () => 0, PageDate);
     const soon = new Date(Date.now() + 200 * 60000).toISOString();
     handlers.message({ data: { type: 'state', data: {
       fiveHour: { pct: 23, resetsAt: soon, state: 'ok' }, weekly: { pct: 61, resetsAt: soon, state: 'ok' },
@@ -244,6 +249,44 @@ async function t(name, f) {
     const core = fs.readFileSync(path.join(__dirname, '..', 'src', 'core.ts'), 'utf8');
     assert.match(core, /Show strip below the chat'/);
     assert.match(core, /Show strip above the chat'/);
+  });
+
+  const warn = { state: 'warn', badge: '?', badgeTitle: 'Predicted to reach limit in ~24m, before the window resets.', title: 'card' };
+  const full = { state: 'exhausted', badge: '?', badgeTitle: 'Quota reached, resets in 1h 30m (6:50 PM).', title: 'card' };
+  await t('bars and rings show the same 5-hour warning mark as text, in the pane (also narrow) and the side bar', () => {
+    for (const gaugeStyle of ['bars', 'rings']) {
+      for (const [html, width] of [[paneHtml, 2000], [paneHtml, 100], [viewHtml, 290]]) {
+        for (const five of [warn, full]) {
+          const g = runPage(html, width, { gaugeStyle, five }).gauges.innerHTML;
+          const mark = `<span class="qbadge ${five.state}" id="q-5h" title="${five.badgeTitle}">?</span>`;
+          assert.ok(g.includes(mark), `${gaugeStyle} ${five.state} mark`);
+          assert.strictEqual(g.split('class="qbadge').length, 2, 'one mark, on the 5-hour gauge only');
+          assert.ok(g.indexOf(mark) < g.indexOf('id="g-wk"'));
+          assert.ok(g.match(/aria-label="([^"]*)"/)[1].includes(five.badgeTitle), 'screen readers hear the warning');
+        }
+      }
+    }
+  });
+  await t('bars and rings show no mark when text mode shows none', () => {
+    const ok = { state: 'ok', badge: '', badgeTitle: '', title: 'card' };
+    for (const gaugeStyle of ['bars', 'rings']) {
+      for (const over of [{ five: ok }, { five: null }, { five: warn, fiveHour: { pct: null, resetsAt: null, state: 'waiting' } }]) {
+        assert.ok(!runPage(viewHtml, 290, { gaugeStyle, ...over }).gauges.innerHTML.includes('qbadge'));
+      }
+    }
+  });
+  await t('on light themes both marks are darkened with the theme text colour', () => {
+    assert.match(css, /body\.vscode-light \.qbadge\.exhausted\s*\{\s*color:\s*color-mix\(in srgb, var\(--vscode-charts-red\) 85%, var\(--vscode-foreground\)\)/);
+    assert.match(css, /body\.vscode-light \.qbadge\.warn\s*\{\s*color:\s*color-mix\(in srgb, var\(--vscode-charts-yellow\) 60%, var\(--vscode-foreground\)\)/);
+  });
+  await t('the hover names the day of a reset that is not today', () => {
+    const now = new Date(2026, 11, 8, 15, 0).getTime();
+    const sat = new Date(2026, 11, 12, 18, 50), today = new Date(2026, 11, 8, 18, 50);
+    const time = sat.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const day = sat.toLocaleDateString([], { weekday: 'short' });
+    const els = runPage(viewHtml, 300, { weekly: { pct: 61, resetsAt: sat.toISOString(), state: 'ok' }, fiveHour: { pct: 23, resetsAt: today.toISOString(), state: 'ok' } }, now);
+    assert.ok(els.pw.title.includes(`Resets ${day} ${time}.`), els.pw.title.split(String.fromCharCode(10))[0]);
+    assert.ok(els.p5.title.includes(`Resets ${time}.`), els.p5.title.split(String.fromCharCode(10))[0]);
   });
 
   await t('README says where the strip appears without Claude Code', () => {

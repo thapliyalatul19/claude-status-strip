@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { sharedGuard } from './shrinkGuard';
 import { GAUGE_CSS, GAUGE_JS } from './gauges';
 import { FIT_JS } from './fit';
+import { resetClock } from './resetClock';
 
 /** The views and panel the strip is drawn into. */
 export interface Host {
@@ -204,6 +205,9 @@ export class StripViewProvider {
   .qbadge { font-weight: 700; margin-left: 2px; cursor: help; }
   .qbadge.warn { color: var(--vscode-charts-yellow); }
   .qbadge.exhausted { color: var(--vscode-charts-red); }
+  /* The light theme's own yellow and red are under 4.5 to 1 for a small mark. */
+  body.vscode-light .qbadge.warn { color: color-mix(in srgb, var(--vscode-charts-yellow) 60%, var(--vscode-foreground)); }
+  body.vscode-light .qbadge.exhausted { color: color-mix(in srgb, var(--vscode-charts-red) 85%, var(--vscode-foreground)); }
   .sub { opacity: 0.8; font-variant-numeric: tabular-nums; }
   .sub.reset:not(:empty)::before { content: '◷ '; opacity: 0.9; }
   .waiting { color: var(--vscode-charts-orange); }
@@ -253,6 +257,7 @@ ${GAUGE_CSS}
 
   ${GAUGE_JS}
   ${FIT_JS}
+  ${resetClock.toString()}
   const PANE = document.body.classList.contains('pane');
   function cls(p) { return p == null ? 'none' : p >= 95 ? 'crit' : p >= 90 ? 'hot' : p >= 85 ? 'warn' : 'ok'; }
   function countdown(iso) {
@@ -267,7 +272,7 @@ ${GAUGE_CSS}
     if (!iso) return 'never';
     const t = Date.parse(iso);
     if (isNaN(t)) return 'unknown';
-    return new Date(t).toLocaleTimeString();
+    return resetClock(t, Date.now());
   }
   function pctText(w) { return w.state === 'ok' && w.pct != null ? Math.round(w.pct) + '%' : '–'; }
   // Text and the bars / rings colour the same number by different rules, so each hover says which.
@@ -352,7 +357,8 @@ ${GAUGE_CSS}
       const now = Date.now();
       const e5 = elapsedPct(f.resetsAt, FIVE_HOUR_MS, now), ew = elapsedPct(w.resetsAt, WEEK_MS, now);
       const gg = [
-        { id: '5h', label: '5h', name: '5 hour usage', pct: p5, elapsedPct: f.state === 'ok' ? e5 : null, reset: f.state === 'ok' ? countdown(f.resetsAt) : '', cls: paceClass(p5, f.state === 'ok' ? e5 : null), title: $('p5').title },
+        { id: '5h', label: '5h', name: '5 hour usage', pct: p5, elapsedPct: f.state === 'ok' ? e5 : null, reset: f.state === 'ok' ? countdown(f.resetsAt) : '', cls: paceClass(p5, f.state === 'ok' ? e5 : null), title: $('p5').title,
+          mark: st.five && f.state === 'ok' && st.five.badge ? { text: st.five.badge, state: st.five.state, title: st.five.badgeTitle } : null },
         { id: 'wk', label: 'WK', name: 'Weekly usage', pct: pw, elapsedPct: w.state === 'ok' ? ew : null, reset: w.state === 'ok' ? countdown(w.resetsAt) : '', cls: paceClass(pw, w.state === 'ok' ? ew : null), title: $('pw').title }
       ];
       $('gauges').innerHTML = gg.map((g) => gaugeHtml(gs, g)).join('');

@@ -22,6 +22,8 @@ export interface Gauge {
   reset: string;          // 'resets 3h 22m' or ''
   cls: string;            // ok | warn | hot | crit
   title?: string;
+  /** the 5-hour warning / limit mark, same as in text mode */
+  mark?: { text: string; state: string; title: string } | null;
 }
 
 export function normStyle(v: unknown): GaugeStyle {
@@ -55,6 +57,7 @@ export function gaugeAria(g: Gauge): string {
   let s = g.name + ' ' + (g.pct == null ? 'unknown' : Math.round(g.pct) + ' percent');
   if (g.elapsedPct != null) s += ', ' + Math.round(g.elapsedPct) + ' percent of window elapsed';
   if (g.reset) s += ', ' + g.reset.replace(/^resets /, 'resets in ').replace(/(\d+)([dhm])/g, '$1 $2');
+  if (g.mark) s += ', warning: ' + g.mark.title;
   return s;
 }
 
@@ -69,7 +72,8 @@ export function gaugeHtml(style: GaugeStyle, g: Gauge): string {
   const aria = esc(gaugeAria(g));
   const title = g.title ? ' title="' + esc(g.title) + '"' : '';
   const reset = g.reset ? '<span class="sub reset">' + esc(g.reset) + '</span>' : '';
-  const head = '<span class="g-pct pct ' + g.cls + '" aria-hidden="true">' + label + '</span>';
+  const head = '<span class="g-pct pct ' + g.cls + '" aria-hidden="true">' + label + '</span>' +
+    (g.mark ? '<span class="qbadge ' + g.mark.state + '" id="q-' + g.id + '" title="' + esc(g.mark.title) + '">' + esc(g.mark.text) + '</span>' : '');
   if (style === 'rings') {
     const r = 8, c = 2 * Math.PI * r;
     const dash = ((p / 100) * c).toFixed(2) + ' ' + c.toFixed(2);

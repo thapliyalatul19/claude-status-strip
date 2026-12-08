@@ -10,7 +10,7 @@ It shows how much of your Claude usage windows you have used, in a thin strip ne
 
 - 5-hour usage and weekly usage, as a percent **used**,
 - a countdown to each reset,
-- a warning mark when, at your recent pace, you would hit the 5-hour limit before it resets,
+- a warning mark when, at your recent pace, you would hit the 5-hour limit before it resets (in the text, bars and rings styles),
 - a **Context** chip: how full the active Claude Code session's context window is (new in 0.4.0),
 - "waiting for a terminal Claude Code reply" instead of an old number once a window has reset.
 
