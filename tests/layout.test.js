@@ -9,7 +9,9 @@ const Module = require('module');
 // Minimal stand-in for the vscode module: records the commands the strip runs.
 const ran = [];
 let created = null;
+let keepEmptyGroups = false;
 const vscode = {
+  workspace: { getConfiguration: () => ({ get: () => (keepEmptyGroups ? false : undefined) }) },
   commands: { executeCommand: async (c) => { ran.push(c); } },
   window: { createWebviewPanel: () => (created = fakePanel(true)) },
   ViewColumn: { Active: -1 }
@@ -144,18 +146,48 @@ async function t(name, f) {
     assert.match(side.r5.textContent, /^resets /);
   });
 
-  await t('Show Strip again with the pane on screen leaves it alone', async () => {
-    const open = fakePanel(true);
-    ran.length = 0;
-    await provider(open).openPanel('above');
-    await provider(open).openPanel('below');
-    assert.strictEqual(open.reveals.length, 0, 'reveal() restores the thin editor group to full height');
-    assert.deepStrictEqual(ran, []);
+  // A stand-in for an open pane: dispose() is how the extension takes it away before opening it elsewhere.
+  function openPane(visible) {
+    const p = fakePanel(visible);
+    p.dispose = () => { p.disposed = true; ran.push('dispose'); };
+    return p;
+  }
+  for (const [where, group, back] of [['above', 'workbench.action.newGroupAbove', 'workbench.action.focusBelowGroup'], ['below', 'workbench.action.newGroupBelow', 'workbench.action.focusAboveGroup']]) {
+    await t(`Show Strip ${where} with a pane already open moves it ${where}, thin, and hands focus back`, async () => {
+      for (const visible of [true, false]) {
+        const open = openPane(visible);
+        ran.length = 0; created = null;
+        await provider(open).openPanel(where);
+        assert.ok(open.disposed, 'the old pane is closed');
+        assert.strictEqual(open.reveals.length, 0, 'reveal() restores the thin editor group to full height');
+        assert.deepStrictEqual(ran.slice(0, 2), ['dispose', group]);
+        assert.strictEqual(ran.filter((c) => c === 'workbench.action.decreaseViewHeight').length, 30);
+        assert.strictEqual(ran[ran.length - 1], back);
+        assert.ok(created, 'one new pane');
+      }
+    });
+  }
+  await t('with empty groups kept open, the old pane group is closed once its tab is gone', async () => {
+    const open = openPane(true);
+    const group = { viewColumn: 2, tabs: [{ label: 'Claude Status Strip' }] };
+    const closed = [];
+    keepEmptyGroups = true;
+    vscode.window.tabGroups = { all: [group], close: async (g) => closed.push(g) };
+    setTimeout(() => { group.tabs = []; }, 120);
+    try {
+      await provider(open).openPanel('above');
+      assert.deepStrictEqual(closed, [group]);
+    } finally { keepEmptyGroups = false; delete vscode.window.tabGroups; }
   });
-  await t('Show Strip with the pane hidden behind a tab brings it to the front as the active tab, so the shrink runs', async () => {
-    const hidden = fakePanel(false);
-    await provider(hidden).openPanel('below');
-    assert.deepStrictEqual(hidden.reveals, [[2, false]]);
+  await t('two quick Show Strip commands leave one pane', async () => {
+    const made = [];
+    const make = vscode.window.createWebviewPanel;
+    vscode.window.createWebviewPanel = () => { const p = openPane(true); made.push(p); return p; };
+    try {
+      const p = provider(undefined);
+      await Promise.all([p.openPanel('above'), p.openPanel('below')]);
+      assert.strictEqual(made.filter((x) => !x.disposed).length, 1);
+    } finally { vscode.window.createWebviewPanel = make; }
   });
   await t('first Show Strip still makes a thin group', async () => {
     ran.length = 0;

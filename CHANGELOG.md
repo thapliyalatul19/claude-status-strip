@@ -6,6 +6,8 @@
 - On light themes the strip no longer draws dark text on a black background.
 - The thin editor pane stays on one line when narrow: less important text shortens or drops, and Menu stays visible. The side bar still wraps and shows everything.
 - Running **Show Strip** while the pane is already on screen no longer makes the pane very tall.
+- **Show Strip Above** and **Show Strip Below** now move an open pane to that side; before, it stayed where it was.
+- The 5-hour warning mark is back right after a window reload: the recent readings are kept in the extension's own VS Code state, and readings from before the last reset are not used.
 - Branding: display name "Status Strip for Claude Code", new icon and gallery banner, new short description, five keywords. README opens with the tagline "Know your limits."
 - New **Context** chip: percent of the active session's context window in use, tokens used / window, and about how many more messages at the recent pace. Window size comes from the setting `claudeStatusStrip.contextWindowOverride`, else the status-line data, else the model id (1,000,000 for a `[1m]` model, else 200,000). Above 100% it says the window size is unknown or wrong instead of showing 100%. At 80% the tooltip says to write a checkpoint, then `/compact` or start a new chat.
 - The status-line script now also saves `transcript_path`, `model.id` and `context_window` size and percent, and writes a record even when no usage window is present. In that case it keeps the usage numbers and reading time already on file and replaces only the context, so a new session's first call cannot blank the 5-hour and weekly numbers (tested, with a mutant that fails the test).

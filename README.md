@@ -81,11 +81,11 @@ The chip shows, for the session the status line last reported: the percent of it
 | | |
 |---|---|
 | Read, always | `~/.claude-status-strip/usage.json` (written by the status-line script), and the last 512 KB of the one transcript file (`.jsonl`) that the status line named, to count the Context chip's tokens. Only token counts are used; no message text is shown, stored or sent. |
-| Written, always | `~/.claude-status-strip/usage.json` and a copy of the status-line script in the same folder (by the script and the Set up command). The `claudeStatusStrip.gaugeStyle` setting when you run "Cycle Gauge Style". |
+| Written, always | `~/.claude-status-strip/usage.json` and a copy of the status-line script in the same folder (by the script and the Set up command). The `claudeStatusStrip.gaugeStyle` setting when you run "Cycle Gauge Style". The last 3 hours of 5-hour readings (time and percent only), in the extension's own VS Code state, so the warning mark survives a window reload. |
 | Written, never | Your Claude settings, your login file. |
 | Sent | Nothing. |
 | Network, other | The "Open claude.ai Usage Page" command asks VS Code to open that page in your browser. The strip's own page is locked down so it cannot load remote content. |
-| Layout | In pane mode the strip runs VS Code commands that shrink its editor group and refocus the chat (`workbench.action.decreaseViewHeight`, `focusPreviousGroup`). |
+| Layout | In pane mode the strip runs VS Code commands that shrink its editor group and refocus the chat (`workbench.action.decreaseViewHeight` and the focus-group commands). Show Strip Above / Below closes an open pane and opens it again on that side. |
 
 The extension reads only the usage file written by the status-line script and that one local transcript. It reads no login token and sends nothing over the network.
 
@@ -98,7 +98,7 @@ The status-line script reads only the JSON Claude Code sends on its standard inp
 | Claude Status Strip: Set up status line | Shows the JSON to add to your Claude settings and offers to copy it. |
 | Claude Status Strip: Menu | Quick menu. |
 | Claude Status Strip: Open claude.ai Usage Page | Opens `https://claude.ai/settings/usage` in your browser. |
-| Claude Status Strip: Show Strip Above / Below the Chat | Opens the strip as an editor pane in a new group. |
+| Claude Status Strip: Show Strip Above / Below the Chat | Opens the strip as an editor pane in a new group above or below the one you are in. An open pane moves there. |
 | Claude Status Strip: Cycle Gauge Style | text, bars, rings. |
 
 ## Settings
@@ -113,8 +113,8 @@ The status-line script reads only the JSON Claude Code sends on its standard inp
 
 ## Tested on
 
-- Windows 11 with Node.js 26: `npm test` compiles, runs 9 test files (status-line script, file reader and freshness rules, setup helper, gauges, rate hover, layout guard, strip layout, Context chip, a scan that fails the build if the compiled code contains a network call or a login-token read) and a credit check. The Context chip tests include the case that caused this feature: 436,854 tokens is 44% of a 1,000,000 window, and 169% of a 258,000 window (shown as above 100%, never clamped).
-- 0.4.0 in desktop VS Code 1.149.0 on Windows 11, with made-up data and no real Claude Code session: the editor pane stayed on one line with Menu showing at 1100, 800, 600 and 400 px wide; the warning mark was looked at in a dark, a light and two high-contrast themes; the side bar section wrapped and showed everything.
+- Windows 11 with Node.js 26: `npm test` compiles, runs 10 test files (status-line script, file reader and freshness rules, setup helper, gauges, rate hover, layout guard, strip layout, warning mark after a reload, Context chip, a scan that fails the build if the compiled code contains a network call or a login-token read) and a credit check. The Context chip tests include the case that caused this feature: 436,854 tokens is 44% of a 1,000,000 window, and 169% of a 258,000 window (shown as above 100%, never clamped).
+- 0.4.0 in desktop VS Code 1.149.0 on Windows 11, with made-up data and no real Claude Code session: the editor pane stayed on one line with Menu showing at 1100, 800, 600 and 400 px wide; the warning mark was looked at in a dark, a light and two high-contrast themes; the side bar section wrapped and showed everything; Show Strip Above and Below moved an open pane to that side at the same thin height; the warning mark was there after a window reload.
 - Not re-run for 0.4.0: the Linux/code-server install and strip screenshot check (done on 0.2.0). The Context chip screenshot above was drawn by loading the strip's own page in headless Chrome with made-up data.
 
 ## Not tested

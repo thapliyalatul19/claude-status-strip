@@ -14,7 +14,7 @@ import {
 } from './data';
 import { normStyle, nextStyle } from './gauges';
 import { buildChip, readTurns } from './context';
-import { Point, fiveHourCard, freshCard, pushPoint, ratePerHour } from './quotaHover';
+import { fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
 
@@ -52,7 +52,9 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     return typeof v === 'number' && isFinite(v) && v > 0 ? v : 30;
   };
 
-  let series: Point[] = [];
+  // The 5h readings behind the pace warning, kept in the extension's own state across reloads.
+  const SERIES_KEY = 'fiveHourSeries';
+  let series = savedPoints(context.globalState.get(SERIES_KEY));
   let lastSeriesKey = '';
 
   function refresh(): void {
@@ -64,7 +66,8 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       const key = `${reading.writtenAt}|${s.fiveHour.pct}`;
       if (key !== lastSeriesKey) {
         lastSeriesKey = key;
-        series = pushPoint(series, { t: Date.parse(reading.writtenAt), pct: s.fiveHour.pct }, now);
+        series = pushPoint(sinceWindowStart(series, s.fiveHour.resetsAt), { t: Date.parse(reading.writtenAt), pct: s.fiveHour.pct }, now);
+        void context.globalState.update(SERIES_KEY, series);
       }
     }
     const override = cfg<number>('contextWindowOverride', 0);
@@ -78,7 +81,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       source: s.source,
       stale: s.stale,
       staleMin: staleAfterMinutes(),
-      five: s.fiveHour.state === 'ok' ? fiveHourCard(s.fiveHour.pct, s.fiveHour.resetsAt, ratePerHour(series, now), now) : null,
+      five: s.fiveHour.state === 'ok' ? fiveHourCard(s.fiveHour.pct, s.fiveHour.resetsAt, ratePerHour(sinceWindowStart(series, s.fiveHour.resetsAt), now), now) : null,
       context: chip ? { text: chip.text, tooltip: chip.tooltip, level: chip.level } : null,
       freshTitle: s.missing ? 'No usage reading yet.' : freshCard(s.writtenAt, s.stale, now),
       gaugeStyle: normStyle(cfg<string>('gaugeStyle', 'text'))

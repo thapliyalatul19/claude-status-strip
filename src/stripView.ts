@@ -46,6 +46,7 @@ export interface StripState {
  */
 export class StripViewProvider {
   private lastState: StripState | null = null;
+  private opening: Promise<void> = Promise.resolve();
 
   constructor(private readonly host: Host) {}
 
@@ -76,6 +77,8 @@ export class StripViewProvider {
       }
       try {
         await vscode.commands.executeCommand('workbench.action.focusPreviousGroup');
+        // A pane above the chat has no previous group: go to the next one.
+        if (p.active) await vscode.commands.executeCommand('workbench.action.focusNextGroup');
       } catch {
         /* cosmetic */
       }
@@ -102,16 +105,40 @@ export class StripViewProvider {
     });
   }
 
-  /** Manual only: open the strip as an editor pane in a new group next to the chat. */
-  async openPanel(where: 'above' | 'below' = 'above'): Promise<void> {
-    const open = this.host.panel;
-    if (open) {
-      // reveal() on a pane that is already on screen makes VS Code restore its small editor group to
-      // full height, even with preserveFocus. Only reveal a pane hidden behind another tab, and take focus then:
-      // an active strip is shrunk again by restoreLayout, which hands focus back.
-      if (!open.visible) open.reveal(open.viewColumn, false);
-      return;
+  /** Manual only: open the strip as an editor pane in a new group above or below the chat; an open pane is moved there. */
+  openPanel(where: 'above' | 'below' = 'above'): Promise<void> {
+    // One at a time: two quick commands must not leave two panes.
+    this.opening = this.opening.catch(() => undefined).then(() => this.placePanel(where));
+    return this.opening;
+  }
+
+  /**
+   * Close an open pane. It is not revealed or moved: reveal() on a pane on screen makes VS Code restore its small
+   * editor group to full height, and the user may have dragged it since it was opened, so its side is not known.
+   */
+  private async closePanel(p: vscode.WebviewPanel): Promise<void> {
+    const column = p.viewColumn;
+    this.host.panel = undefined;
+    p.dispose();
+    // With "close empty groups" turned off, the pane's own group would stay behind, empty.
+    if (vscode.workspace.getConfiguration('workbench.editor').get('closeEmptyGroups') === false) {
+      // The tab list catches up a moment after dispose(): look for up to a second.
+      for (let i = 0; i < 20; i++) {
+        const left = vscode.window.tabGroups.all.find((g) => g.viewColumn === column);
+        if (!left) break;
+        if (left.tabs.length === 0) {
+          await vscode.window.tabGroups.close(left);
+          break;
+        }
+        // Another file shares the group: it is not empty and stays.
+        if (!left.tabs.some((t) => t.label === 'Claude Status Strip')) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
     }
+  }
+
+  private async placePanel(where: 'above' | 'below'): Promise<void> {
+    if (this.host.panel) await this.closePanel(this.host.panel);
     try {
       await vscode.commands.executeCommand(
         where === 'below' ? 'workbench.action.newGroupBelow' : 'workbench.action.newGroupAbove'
@@ -135,7 +162,7 @@ export class StripViewProvider {
       }
     }
     try {
-      await vscode.commands.executeCommand('workbench.action.focusPreviousGroup');
+      await vscode.commands.executeCommand(where === 'below' ? 'workbench.action.focusAboveGroup' : 'workbench.action.focusBelowGroup');
     } catch {
       /* cosmetic */
     }

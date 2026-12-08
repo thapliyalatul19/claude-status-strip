@@ -1,12 +1,25 @@
 /**
  * Hover cards and warn / exhausted states for the 5h number. The rate is measured over the last 3 hours
- * of readings the extension has seen in this VS Code session; a window reset (the percentage drops)
- * restarts the series. Pure helpers, unit-tested in tests/quotaHover.test.js.
+ * of readings the extension has seen, saved in its own VS Code state so a window reload keeps them.
+ * Readings from before the current 5-hour window are not used; a drop in the percentage also restarts the series. Pure helpers, unit-tested in tests/quotaHover.test.js.
  */
 
 export interface Point { t: number; pct: number }
 
 export const RATE_WINDOW_MIN = 180;
+const FIVE_HOURS_MS = 5 * 3600000;
+
+/** Readings saved by an earlier window of VS Code. Anything that is not a reading is dropped. */
+export function savedPoints(raw: unknown): Point[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((p): p is Point => !!p && Number.isFinite(p.t) && Number.isFinite(p.pct));
+}
+
+/** Only the readings taken inside the 5-hour window that ends at `resetsAt`: older ones belong to a window already reset. */
+export function sinceWindowStart(points: Point[], resetsAt: string | null): Point[] {
+  const reset = resetsAt ? Date.parse(resetsAt) : NaN;
+  return isNaN(reset) ? points : points.filter((p) => p.t >= reset - FIVE_HOURS_MS);
+}
 
 /** Percent per hour over the last `windowMin` minutes, from after the most recent reset. Null when under 2 points or under 15 min of span. */
 export function ratePerHour(points: Point[], now: number, windowMin: number = RATE_WINDOW_MIN): number | null {
