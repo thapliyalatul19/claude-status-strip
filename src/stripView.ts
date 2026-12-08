@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { sharedGuard } from './shrinkGuard';
 import { GAUGE_CSS, GAUGE_JS } from './gauges';
+import { FIT_JS } from './fit';
 
 /** The views and panel the strip is drawn into. */
 export interface Host {
@@ -85,13 +86,13 @@ export class StripViewProvider {
 
   adoptView(view: vscode.WebviewView): void {
     view.webview.options = { enableScripts: true };
-    view.webview.html = this.html();
+    view.webview.html = this.html(false);
     if (this.lastState) view.webview.postMessage({ type: 'state', data: this.lastState });
   }
 
   adoptPanel(panel: vscode.WebviewPanel): void {
     panel.webview.options = { enableScripts: true };
-    panel.webview.html = this.html();
+    panel.webview.html = this.html(true);
     if (this.lastState) panel.webview.postMessage({ type: 'state', data: this.lastState });
     // ONE listener per panel: whenever the panel becomes active, shrink its group and hand focus back to the chat.
     const tagged = panel as unknown as { __stripShrinkSub?: vscode.Disposable };
@@ -103,8 +104,11 @@ export class StripViewProvider {
 
   /** Manual only: open the strip as an editor pane in a new group next to the chat. */
   async openPanel(where: 'above' | 'below' = 'above'): Promise<void> {
-    if (this.host.panel) {
-      this.host.panel.reveal(this.host.panel.viewColumn, true);
+    const open = this.host.panel;
+    if (open) {
+      // reveal() on a pane that is already on screen makes VS Code restore its small editor group to
+      // full height, even with preserveFocus. Only reveal a pane hidden behind another tab.
+      if (!open.visible) open.reveal(open.viewColumn, true);
       return;
     }
     try {
@@ -142,14 +146,14 @@ export class StripViewProvider {
     this.host.panel?.webview.postMessage({ type: 'state', data: state });
   }
 
-  private html(): string {
+  private html(pane: boolean): string {
     const nonce = Math.random().toString(36).slice(2);
     const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';`;
     return `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <style>
-  :root { color-scheme: light dark; }
+  /* No color-scheme line: with "light dark" the page canvas followed the operating system and stayed black on light themes. */
   body { margin: 0; padding: 4px 8px; font-family: var(--vscode-font-family); font-size: 12px;
          color: var(--vscode-foreground); user-select: none; }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -158,16 +162,17 @@ export class StripViewProvider {
   .div { border-left: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); padding-left: 10px; }
   .dot { font-size: 9px; color: var(--vscode-charts-green); }
   .dot.old { color: var(--vscode-charts-orange); }
-  .ok    { background: var(--vscode-charts-green); }
-  .warn  { background: var(--vscode-charts-yellow); }
-  .hot   { background: var(--vscode-charts-orange); }
-  .crit  { background: var(--vscode-charts-red); }
+  /* Fill colours belong to the gauge bars only: a bare .warn also painted the warning mark's background. */
+  .g-fill.ok   { background: var(--vscode-charts-green); }
+  .g-fill.warn { background: var(--vscode-charts-yellow); }
+  .g-fill.hot  { background: var(--vscode-charts-orange); }
+  .g-fill.crit { background: var(--vscode-charts-red); }
   .pct { font-weight: 600; min-width: 30px; font-variant-numeric: tabular-nums; }
-  .pct.ok   { background: none; color: var(--vscode-charts-green, #4ade80); }
-  .pct.warn { background: none; color: var(--vscode-charts-yellow); }
-  .pct.hot  { background: none; color: var(--vscode-charts-orange); }
-  .pct.crit { background: none; color: var(--vscode-charts-red); }
-  .pct.none { background: none; opacity: 0.6; }
+  .pct.ok   { color: var(--vscode-charts-green, #4ade80); }
+  .pct.warn { color: var(--vscode-charts-yellow); }
+  .pct.hot  { color: var(--vscode-charts-orange); }
+  .pct.crit { color: var(--vscode-charts-red); }
+  .pct.none { opacity: 0.6; }
   .qbadge { font-weight: 700; margin-left: 2px; cursor: help; }
   .qbadge.warn { color: var(--vscode-charts-yellow); }
   .qbadge.exhausted { color: var(--vscode-charts-red); }
@@ -179,16 +184,30 @@ export class StripViewProvider {
          padding: 2px 6px; border-radius: 4px; font-size: 12px; font-family: inherit; }
   .btn:hover { background: var(--vscode-toolbar-hoverBackground); }
   .spacer { flex: 1; }
+  /* Side bar view: the wrapper does not exist for layout, so the chips wrap as before. */
+  #chips { display: contents; }
 ${GAUGE_CSS}
+  /* Editor pane: one line high. The chips shorten (fit.ts) and clip; Menu keeps its place. */
+  body.pane { overflow: hidden; background: var(--vscode-editor-background); }
+  body.pane .row { flex-wrap: nowrap; }
+  body.pane #chips { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; overflow: hidden; }
+  body.pane .chip { flex: none; }
+  body.pane .spacer { display: none; }
+  body.pane .btn { flex: none; }
+  body.pane.tight .row, body.pane.tight #chips, body.pane.tight #gauges { gap: 6px !important; }
+  body.pane.tight .div { padding-left: 6px; }
+  body.pane.tight .gauge.bar .g-track { min-width: 40px; }
 </style></head>
-<body>
+<body class="${pane ? 'pane' : ''}">
 <div class="row" id="root">
+ <div id="chips">
   <span class="chip div" id="c5"><span class="lbl">5h</span><span class="pct" id="p5">…</span><span class="qbadge" id="q5" style="display:none"></span><span class="sub reset" id="r5"></span></span>
   <span class="chip div" id="cw"><span class="lbl">WK</span><span class="pct" id="pw">…</span><span class="sub reset" id="rw"></span></span>
   <span class="chip" id="gauges" style="display:none;gap:10px"></span>
   <span class="chip div" id="cx" style="display:none"><span class="lbl">Context</span><span class="pct" id="pcx"></span></span>
   <span class="chip div waiting" id="wait" style="display:none"></span>
   <span class="chip div" id="fresh"><span class="dot" id="dot">●</span><span id="age">…</span></span>
+ </div>
   <span class="spacer"></span>
   <button class="btn" id="gear" title="Full menu">Menu</button>
 </div>
@@ -199,6 +218,8 @@ ${GAUGE_CSS}
   $('gear').addEventListener('click', () => vscode.postMessage({ cmd: 'menu' }));
 
   ${GAUGE_JS}
+  ${FIT_JS}
+  const PANE = document.body.classList.contains('pane');
   function cls(p) { return p == null ? 'none' : p >= 95 ? 'crit' : p >= 90 ? 'hot' : p >= 85 ? 'warn' : 'ok'; }
   function countdown(iso) {
     if (!iso) return '';
@@ -222,6 +243,13 @@ ${GAUGE_CSS}
   }
   function render() {
     if (!st) return;
+    const chips = $('chips');
+    // Side bar: always the full text. Pane: the first level whose chips fit on the one line.
+    if (!PANE || !chips.clientWidth) { paint(0); return; }
+    fitLevel(paint, () => chips.scrollWidth <= chips.clientWidth);
+  }
+  function paint(level) {
+    document.body.classList.toggle('tight', level >= LAST);
     const f = st.fiveHour, w = st.weekly;
     const p5 = f.state === 'ok' ? f.pct : null, pw = w.state === 'ok' ? w.pct : null;
     $('p5').textContent = pctText(f);
@@ -230,8 +258,8 @@ ${GAUGE_CSS}
     $('pw').className = 'pct ' + cls(pw);
     $('p5').title = winTitle('5h', f, '5-hour');
     $('pw').title = winTitle('WK', w, '7-day');
-    $('r5').textContent = f.state === 'ok' ? countdown(f.resetsAt) : '';
-    $('rw').textContent = w.state === 'ok' ? countdown(w.resetsAt) : '';
+    $('r5').textContent = f.state === 'ok' ? resetText(countdown(f.resetsAt), level) : '';
+    $('rw').textContent = w.state === 'ok' ? resetText(countdown(w.resetsAt), level) : '';
     // 5h hover card + state badge (warn: limit predicted before the reset; exhausted: 100%).
     if (st.five && f.state === 'ok') {
       $('p5').title = st.five.title;
@@ -248,20 +276,21 @@ ${GAUGE_CSS}
     const cx = st.context;
     $('cx').style.display = cx ? '' : 'none';
     if (cx) {
-      $('pcx').textContent = cx.text;
+      $('pcx').textContent = contextText(cx.text, level);
       $('pcx').className = 'pct ' + (cx.level === 'over' ? 'crit' : cx.level === 'warn' ? 'hot' : 'ok');
       $('cx').title = cx.tooltip;
     }
     // A window that reset since the last reading is never shown as current.
     const waiting = f.state === 'waiting' || w.state === 'waiting';
     $('wait').style.display = waiting ? '' : 'none';
-    $('wait').textContent = waiting ? 'waiting for a terminal Claude Code reply' : '';
+    $('wait').textContent = waiting ? waitText('waiting for a terminal Claude Code reply', level) : '';
+    $('wait').title = waiting ? 'waiting for a terminal Claude Code reply' : '';
     // Freshness: dot + age; the sentence lives on hover.
     if (st.writtenAt) {
       const ageMin = Math.max(0, Math.floor((Date.now() - Date.parse(st.writtenAt)) / 60000));
       const past = st.stale || ageMin >= st.staleMin;
       const ageTxt = ageMin < 1 ? 'just now' : (ageMin < 60 ? ageMin + 'm ago' : Math.round(ageMin / 60) + 'h ago');
-      $('age').textContent = past ? 'stale ' + ageTxt : 'Updated ' + ageTxt;
+      $('age').textContent = ageText(past, ageTxt, level);
       $('dot').textContent = past ? '\\u26A0' : '\\u25CF';
       $('dot').className = 'dot' + (past ? ' old' : '');
       $('fresh').title = st.freshTitle;
@@ -283,9 +312,11 @@ ${GAUGE_CSS}
         { id: 'wk', label: 'WK', name: 'Weekly usage', pct: pw, elapsedPct: w.state === 'ok' ? ew : null, reset: w.state === 'ok' ? countdown(w.resetsAt) : '', cls: paceClass(pw, w.state === 'ok' ? ew : null), title: $('pw').title }
       ];
       $('gauges').innerHTML = gg.map((g) => gaugeHtml(gs, g)).join('');
+      for (const e of $('gauges').querySelectorAll('.sub.reset')) e.textContent = resetText(e.textContent, level);
     }
   }
   window.addEventListener('message', (e) => { if (e.data && e.data.type === 'state') { st = e.data.data; render(); } });
+  window.addEventListener('resize', render);
   // relative-age labels only; no data is fetched here
   setInterval(render, 30000);
 </script>

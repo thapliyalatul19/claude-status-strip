@@ -18,6 +18,10 @@ It shows how much of your Claude usage windows you have used, in a thin strip ne
 
 _The screenshot uses made-up numbers._
 
+## Where the strip appears
+
+With Claude Code installed, the strip is a **Claude Status** section in Claude Code's side bar. Without the Claude Code extension, that section appears at the bottom of the Explorer instead (VS Code also logs two "View container ... does not exist" lines, which are expected there). The thin pane above or below the editor opens only from the **Show Strip** commands; when it is narrow it shortens its text to stay on one line, and the hovers keep the full text.
+
 ## Read this first: the default mode needs a terminal session
 
 Claude Code runs the status-line command only in **terminal sessions** (the `claude` command, or the Claude Code panel set to use the terminal). We tested the Claude Code chat panel in VS Code (extension 2.1.330) with the same setting: it answered, and the status-line script never ran. If you only use the chat panel, the strip stays on "waiting for a terminal Claude Code reply".
@@ -109,15 +113,15 @@ The status-line script reads only the JSON Claude Code sends on its standard inp
 
 ## Tested on
 
-- Windows 11 with Node.js 26: `npm test` compiles, runs 8 test files (status-line script, file reader and freshness rules, setup helper, gauges, rate hover, layout guard, Context chip, a scan that fails the build if the compiled code contains a network call or a login-token read) and a credit check. The Context chip tests include the case that caused this feature: 436,854 tokens is 44% of a 1,000,000 window, and 169% of a 258,000 window (shown as above 100%, never clamped).
-- 0.4.0 package: `vsce package` built it, and `code --install-extension` installed it into a separate, empty VS Code profile (no error). The Context chip screenshot above was drawn by loading the strip's own page in headless Chrome with made-up data. The extension was **not** activated in a running desktop VS Code window, and no real Claude Code session fed the chip.
-- Not re-run for 0.4.0: the Linux/code-server install and the strip screenshot check below were done on 0.2.0.
+- Windows 11 with Node.js 26: `npm test` compiles, runs 9 test files (status-line script, file reader and freshness rules, setup helper, gauges, rate hover, layout guard, strip layout, Context chip, a scan that fails the build if the compiled code contains a network call or a login-token read) and a credit check. The Context chip tests include the case that caused this feature: 436,854 tokens is 44% of a 1,000,000 window, and 169% of a 258,000 window (shown as above 100%, never clamped).
+- 0.4.0 in desktop VS Code 1.149.0 on Windows 11, with made-up data and no real Claude Code session: the editor pane stayed on one line with Menu showing at 1100, 800, 600 and 400 px wide; the warning mark was looked at in a dark, a light and two high-contrast themes; the side bar section wrapped and showed everything.
+- Not re-run for 0.4.0: the Linux/code-server install and strip screenshot check (done on 0.2.0). The first screenshot above was drawn by loading the strip's own page in headless Chrome.
 
 ## Not tested
 
 - A real Claude Code session running the status-line script. The input format follows the documentation; a real session was not used.
-- macOS, and VS Code desktop on any system (the Linux check used code-server in a browser).
-- The strip in Claude Code's own sidebar containers (`claude-sidebar-secondary`, `claude-sidebar`). The screenshot shows the editor-pane mode, because Claude Code was not installed in the test setup. A Claude Code update can change those containers.
+- macOS, and VS Code desktop on Linux (the Linux check used code-server in a browser).
+- The strip in Claude Code's own side bar with a signed-in account (it was seen there with Claude Code signed out). The older primary side bar container (`claude-sidebar`) was not tested. A Claude Code update can change those containers.
 - Chaining on Windows: a `--then` command runs under cmd.exe there, so a bash-only command (for example a `.sh` script) may not run. The script then prints its own line instead. The chaining test used a Node command, which works in both shells.
 - Several Claude Code windows at once. They all write the same file, and the last write wins.
 
