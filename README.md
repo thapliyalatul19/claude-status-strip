@@ -63,35 +63,29 @@ Honest limits:
 
 ## The Context chip (0.4.0)
 
-The chip shows, for the session the status line last reported, how full its context window is, in one of two forms (made-up numbers):
+The chip shows how much context is **left** in the Claude chat of **this VS Code window**, for whatever model that chat runs, in one line (made-up numbers): `<Model> 86% left, 858K`. It follows `/model`: after you switch model in that chat, the next reply changes the chip to the new model and its window size.
 
-- `80% of usable window · 150K` : Claude Code's own figure (Claude Code 2.1.336 or later). It is measured against the point where Claude Code compacts the chat when auto-compact is on.
-- `~44% of full window · 437K / 1M · ~19 msgs headroom` : the strip's own **full-window estimate**, used when Claude Code does not give its figure. Compaction may happen earlier than this, so the real room left can be smaller.
-
-![The strip with the Context chip, made-up numbers](images/context.png)
-
-- **Tokens**: Claude Code's own count (`context_window.total_input_tokens`) when it gives one, else those of the newest assistant turn in that session's local transcript file: `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Turns from sub-agents are skipped.
-- **Percent**: Claude Code's `used_percentage` when its version is 2.1.336 or later (it then means "of the compaction window"); otherwise a full-window estimate, marked with `~`. If you set `claudeStatusStrip.contextWindowOverride`, the percent is yours: tokens against your window.
-- **Window size**, in this order: the setting `claudeStatusStrip.contextWindowOverride` if you set it above 0; else `context_window.context_window_size` from the status-line data; else the model of the session's own newest reply in the transcript (this follows a model you picked with `/model` in that window), then the status line's model id when it names the same model; a model marked `[1m]` or `-1m`, or a model in the built-in list (`src/context.ts`), is 1,000,000 tokens. Nothing else is guessed: for any other model the chip shows the tokens used and the words *window size unknown*, with no percent, until you set the override. The hover says which source was used: *set by you*, *reported by Claude Code*, *inferred from the model* or *unknown*. An inferred size is shown with a `~` (for example `142K / ~1M`). The hover says which one was used: *set by you*, *reported by Claude Code*, *inferred from the model id* or *unknown*. An inferred or unknown size is shown with a `~` (for example `120K / ~200K`).
-- **Headroom** (`~19 msgs headroom`) = (window - tokens) / the average growth per message over the last 8 turns. It is an estimate: message sizes vary, and it is not a countdown to compaction. A drop (a `/compact`) is ignored. It is hidden when the window size is only inferred, or when there are fewer than 3 growth readings.
-- **Which session**: the hover names the session (its title, else a short id) and its folder name, when Claude Code reports them. Only the folder name is saved, never the full path.
-- **Above 100%** is never cut to 100. When the size was only inferred from the model, the chip shows the tokens and *window size unknown*, no percent; set the override.
-- **At 80% or more** the chip turns orange and the hover says: write a checkpoint, then `/compact` or start a new chat.
-- The chip follows the **session whose status line ran last**. With two sessions open it shows whichever replied most recently.
-- Like the usage numbers, it needs a **terminal** session (see the first section). Turn it off with `claudeStatusStrip.contextChipEnabled`.
+- **Which chat**: Claude Code writes one small file per running session in `~/.claude/sessions/<process id>.json`. A chat opened in this window runs under this window's extension host, so the chip uses only the sessions whose process chain reaches that host. A chat in another VS Code window is never shown here. With several chats in one window the chip shows the one whose transcript was written last, and the hover lists the others, one line each.
+- **No chat in this window**: the chip is hidden. A chat that closes (its session file goes, or its process is gone) disappears from the chip; an old number is never kept.
+- **Window unknown**: if the system will not say which window a chat belongs to (the process list cannot be read), the chip says `window unknown` instead of guessing.
+- **Tokens**: those of the newest assistant turn in that chat's local transcript file: `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Turns from sub-agents are skipped. The model is the one recorded in that same reply.
+- **Colour**: amber under 25% left, red under 10% left. Set `claudeStatusStrip.contextShowUsed` to show the share used (`<Model> 14% used, 142K`) instead; the colour still goes by what is left.
+- **Window size**, in this order: the setting `claudeStatusStrip.contextWindowOverride` if you set it above 0; else the model of the chat's newest reply (a model marked `[1m]` or `-1m`, or a model in the built-in list in `src/context.ts`, is 1,000,000 tokens). Nothing else is guessed: for any other model the chip shows the tokens used and the words *window size unknown*, with no percent, until you set the override. The hover says where the size came from. If the tokens are more than an inferred size, the size is treated as unknown too.
+- **How fresh**: the chip repaints every 30 seconds from the transcript's last 512 KB; it does not need the status line.
+- Turn it off with `claudeStatusStrip.contextChipEnabled`.
 
 ## Privacy: what is read, written and sent
 
 | | |
 |---|---|
-| Read, always | `~/.claude-status-strip/usage.json` (written by the status-line script), and the last 512 KB of the one transcript file (`.jsonl`) that the status line named, to count the Context chip's tokens. Only token counts are used; no message text is shown, stored or sent. |
+| Read, always | `~/.claude-status-strip/usage.json` (written by the status-line script), `~/.claude/sessions/*.json` (small session files; only the session id and folder are used), the process ids of running programs (the parent of each chat's process, never names or command lines; on Windows and macOS one short system command lists them in the background), and the last 512 KB of the transcript (`.jsonl`) of each chat in this window, to count the Context chip's tokens. Only token counts, the model name and folder names are used; no message text is shown, stored or sent. |
 | Written, always | `~/.claude-status-strip/usage.json` and a copy of the status-line script in the same folder (by the script and the Set up command). The `claudeStatusStrip.gaugeStyle` setting when you run "Cycle Gauge Style". The last 3 hours of 5-hour readings (time and percent only), in the extension's own VS Code state, so the warning mark survives a window reload. |
 | Written, never | Your Claude settings, your login file. |
 | Sent | Nothing. |
 | Network, other | The "Open claude.ai Usage Page" command asks VS Code to open that page in your browser. The strip's own page is locked down so it cannot load remote content. |
 | Layout | In pane mode the strip runs VS Code commands that shrink its editor group and refocus the chat (`workbench.action.decreaseViewHeight` and the focus-group commands). Show Strip Above / Below closes an open pane and opens it again on that side. |
 
-The extension reads only the usage file written by the status-line script and that one local transcript. It reads no login token and sends nothing over the network.
+The extension reads only the usage file written by the status-line script and the local transcripts of the chats in this window. It reads no login token and sends nothing over the network.
 
 **File safety.** The strip reads and writes only inside `~/.claude-status-strip/` and, for the transcript, inside `~/.claude/projects/`. A symbolic link or Windows junction anywhere on those paths (the folder itself, a folder above it, or the file) is refused: nothing is read or written through it, so a relocated `~/.claude` or `~/.claude/projects` is not supported. The transcript and the usage file are judged after they are opened, not by name beforehand. Paths that start with two slashes (network shares) are refused before any file call. Files are size-capped (usage file 64 KB, transcript tail 512 KB), and the status-line script stops reading its input at 1 MiB. The one exception is a folder you pick yourself with `--out` or `CLAUDE_STATUS_STRIP_FILE`: that is your own choice and is used as given.
 
@@ -116,10 +110,11 @@ The status-line script reads only the JSON Claude Code sends on its standard inp
 | `claudeStatusStrip.staleAfterMinutes` | `30` | Age after which a reading is marked STALE. |
 | `claudeStatusStrip.contextChipEnabled` | `true` | Show the Context chip. |
 | `claudeStatusStrip.contextWindowOverride` | `0` | Window size in tokens for the Context chip; 0 = automatic. |
+| `claudeStatusStrip.contextShowUsed` | `false` | The Context chip shows the share used instead of the share left. |
 
 ## Tested on
 
-- Windows 11 with Node.js 26: `npm test` compiles, runs 16 test files (status-line script, file reader and freshness rules, setup helper, gauges, rate hover, layout guard, strip layout, warning mark after a reload, reset times that name the day, Context chip, a scan that fails the build if the compiled code contains a network call, an http module or a login-token read, file rules for links, junctions and network paths) and a credit check. The Context chip tests include the case that caused this feature: 436,854 tokens is 44% of a 1,000,000 window, and 169% of a 258,000 window (shown as above 100%, never clamped).
+- Windows 11 with Node.js 26: `npm test` compiles, runs 17 test files (status-line script, file reader and freshness rules, setup helper, gauges, rate hover, layout guard, strip layout, warning mark after a reload, reset times that name the day, Context chip, a scan that fails the build if the compiled code contains a network call, an http module or a login-token read, file rules for links, junctions and network paths) and a credit check. The Context chip tests include the case that caused this feature: 436,854 tokens is 44% of a 1,000,000 window, and 169% of a 258,000 window (shown as above 100%, never clamped).
 - 0.4.0 in desktop VS Code 1.149.0 on Windows 11, with made-up data and no real Claude Code session: the editor pane stayed on one line with Menu showing at 1100, 800, 600 and 400 px wide; the warning mark was looked at in a dark, a light and two high-contrast themes, in bars and rings in both the pane and the side bar section; the side bar section wrapped and showed everything in text, bars and rings, dark and light, at 220, 290 and 400 px wide; Show Strip Above and Below moved an open pane to that side at the same thin height; the warning mark was there after a window reload.
 - Not re-run for 0.4.0: the Linux/code-server install and strip screenshot check (done on 0.2.0). The Context chip screenshot above was drawn by loading the strip's own page in headless Chrome with made-up data.
 

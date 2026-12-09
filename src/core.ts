@@ -14,7 +14,7 @@ import {
   settle
 } from './data';
 import { normStyle, nextStyle } from './gauges';
-import { buildChip, fmtTokens, readTurns } from './context';
+import { SystemProcs, windowChip } from './windowChat';
 import { NO_READING, fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
@@ -47,6 +47,7 @@ export interface Core {
 export function start(host: Host, context: vscode.ExtensionContext, statusItem: vscode.StatusBarItem): Core {
   const subs: vscode.Disposable[] = [];
   const strip = new StripViewProvider(host);
+  const procs = new SystemProcs();
   const cfg = <T>(key: string, dflt: T): T => vscode.workspace.getConfiguration('claudeStatusStrip').get<T>(key, dflt);
   const staleAfterMinutes = (): number => {
     const v = cfg<number>('staleAfterMinutes', 30);
@@ -72,8 +73,11 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       }
     }
     const override = cfg<number>('contextWindowOverride', 0);
-    const chip = cfg<boolean>('contextChipEnabled', true) ? buildChip(s.context, readTurns(s.context?.transcriptPath ?? null), typeof override === 'number' ? override : 0) : null;
-    paintStatusBar(s, chip?.sizeUnknown ? `ctx ${fmtTokens(chip.tokens)}` : chip?.level === 'ok' ? `ctx ${Math.round(chip.pct)}%` : chip ? `ctx ${chip.over ? '>100%' : Math.round(chip.pct) + '%'} !` : null);
+    procs.refresh(refresh); // Windows and macOS: a background snapshot of the process table; Linux reads /proc directly
+    const chip = cfg<boolean>('contextChipEnabled', true)
+      ? windowChip({ hostPid: process.pid, procs, override: typeof override === 'number' ? override : 0, showUsed: cfg<boolean>('contextShowUsed', false) })
+      : null;
+    paintStatusBar(s, chip ? chip.bar : null);
 
     const state: StripState = {
       fiveHour: s.fiveHour,
