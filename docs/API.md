@@ -35,12 +35,12 @@ interface Chip {
   onClick?(): void | Promise<void>;                               // the chip becomes a button when present
   onDidChange?: vscode.Event<void>;                               // fire to repaint
 }
-interface ChipView { text: string; tooltip?: string; severity?: 'ok' | 'warn' | 'error' }
+interface ChipView { text: string; tooltip?: string; severity?: 'ok' | 'warn' | 'error'; statusBar?: string }
 ```
 - Placement: after the built-in chips (5h, WK, gauges, Context, waiting, Updated), before the spacer and Menu, in descending `priority`.
 - Text is plain text (HTML is escaped), cut to 60 characters. Tooltip plain text, cut to 2,000. `severity` colours the text like the built-in chips (`warn` yellow, `error` red).
 - Fit (editor pane, one line): `ctx.level` is the current fit level 0-8 of `fit.ts`; a chip may return shorter text at higher levels. If the line still does not fit at level 8, add-on chips are hidden one by one, lowest `priority` first. Menu is never hidden. The side bar view shows every chip and wraps, as today.
-- The status bar item is unchanged in version 1 (no add-on text there).
+- `statusBar` (optional, added 2026-12-09, still version 1): a short text the strip adds to its status bar item after its own text, as ` · <text>`, in chip order, taken from the level-0 view. Plain text, cut to 30 characters; `$(` is broken so it cannot draw an icon. Without it, a chip adds nothing to the status bar item.
 - `render` is called on every refresh (30 s tick, usage-file change, tab change, setting change, `onDidChange`, `requestRefresh`).
 
 ## 2. Hover sections (the status bar item's hover)

@@ -306,3 +306,20 @@ test('bad ids are refused with an Error that names the rule; a good one is taken
   assert.throws(() => s.api.registerMenuItems([{ label: 'x' }]), /run/);
   s.close();
 });
+
+test('a chip may add one short plain text to the status bar item; none by default', () => {
+  const s = open();
+  s.api.registerChip(chip('plain', { priority: 9, render: () => ({ text: 'no bar text' }) }));
+  const before = s.item.text;
+  assert.ok(!before.includes('Work'), 'no add-on text in the status bar item by default');
+  s.api.registerChip(chip('acct', { priority: 8, render: (c) => ({ text: 'Account', statusBar: c.level === 0 ? 'Work $(alert) ' + 'z'.repeat(40) : 'short' }) }));
+  s.api.requestRefresh();
+  return wait(400).then(() => {
+    const view = s.v.last().addons.find((a) => a.id === 'acct').views[0];
+    assert.strictEqual(view.statusBar.length <= 30, true, 'cut to 30');
+    assert.ok(!view.statusBar.includes('$('), 'cannot draw an icon');
+    assert.ok(s.item.text.includes(' · Work (alert)'), 'appended after the strip text: ' + s.item.text);
+    assert.ok(s.item.text.startsWith('$(dashboard) '), 'the strip text keeps its own icon');
+    s.close();
+  });
+});

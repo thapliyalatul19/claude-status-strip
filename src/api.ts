@@ -6,7 +6,7 @@ import type * as vscode from 'vscode';
  * capped, and a throw or a rejection only skips that one item for that one refresh.
  */
 
-export interface ChipView { text: string; tooltip?: string; severity?: 'ok' | 'warn' | 'error' }
+export interface ChipView { text: string; tooltip?: string; severity?: 'ok' | 'warn' | 'error'; statusBar?: string }
 export interface Chip {
   id: string;
   priority: number;
@@ -37,6 +37,8 @@ export interface StatusStripApi {
 
 export const ID_RULE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const CHIP_TEXT_MAX = 60;
+/** Optional short text an add-on chip adds to the status bar item. Plain text: '$(' is broken so it cannot draw an icon. */
+export const CHIP_STATUSBAR_MAX = 30;
 export const CHIP_TOOLTIP_MAX = 2000;
 export const SECTION_MAX = 4000;
 export const DEFAULT_ORDER = 100;
@@ -269,6 +271,10 @@ export class ApiRegistry {
     const view: ChipView = { text: cut(v.text, CHIP_TEXT_MAX) };
     if (typeof v.tooltip === 'string') view.tooltip = cut(v.tooltip, CHIP_TOOLTIP_MAX);
     if (v.severity === 'ok' || v.severity === 'warn' || v.severity === 'error') view.severity = v.severity;
+    if (typeof v.statusBar === 'string') {
+      const sb = cut(v.statusBar.replace(/\s+/g, ' ').replace(/\$\(/g, '('), CHIP_STATUSBAR_MAX).trim();
+      if (sb) view.statusBar = sb;
+    }
     return view;
   }
 

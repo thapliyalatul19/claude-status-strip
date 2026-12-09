@@ -90,7 +90,9 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       ? windowChip({ hostPid: process.pid, procs, resolver, matchWindow: cfg<boolean>('contextMatchWindow', true), folders: (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath), override: typeof override === 'number' ? override : 0, showUsed: cfg<boolean>('contextShowUsed', false) })
       : null;
     const addons = registry.renderChips(now);
-    paintStatusBar(s, chip ? chip.bar : null, chip ? chip.level : null, registry.renderSections());
+    // An add-on chip may add one short text to the status bar item (its full-width view, level 0).
+    const addonBar = addons.map((a) => (a.views[0] && a.views[0].statusBar) || '').filter((t) => t);
+    paintStatusBar(s, chip ? chip.bar : null, chip ? chip.level : null, registry.renderSections(), addonBar);
 
     const state: StripState = {
       fiveHour: s.fiveHour,
@@ -120,14 +122,15 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     registry.setBusy(false);
   }
 
-  function paintStatusBar(s: Settled, ctxText: string | null, chipLevel: 'ok' | 'warn' | 'over' | null, sections: string[]): void {
+  function paintStatusBar(s: Settled, ctxText: string | null, chipLevel: 'ok' | 'warn' | 'over' | null, sections: string[], addonBar: string[] = []): void {
     if (!cfg<boolean>('statusBarEnabled', true)) {
       statusItem.hide();
       return;
     }
     const body = barText(s, ctxText);
     const staleTag = !s.missing && s.stale ? ' · STALE' : '';
-    statusItem.text = `$(dashboard) ${body}${staleTag}`;
+    const extra = addonBar.length ? ' · ' + addonBar.join(' · ') : '';
+    statusItem.text = `$(dashboard) ${body}${staleTag}${extra}`;
     const tone = barTone(s, chipLevel);
     statusItem.backgroundColor = tone === 'error' ? new vscode.ThemeColor('statusBarItem.errorBackground')
       : tone === 'warning' ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
