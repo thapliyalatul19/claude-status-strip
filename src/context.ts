@@ -1,5 +1,10 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
+import { openChecked, resolveContained } from './safeio';
+
+/** The only folder transcripts are read from. */
+export const PROJECTS_ROOT = path.join(os.homedir(), '.claude', 'projects');
 
 /**
  * The "Context" chip: how full the active Claude Code session's context window is.
@@ -106,30 +111,32 @@ export function parseTurns(text: string): TurnUsage[] {
 const cache = new Map<string, { sig: string; turns: TurnUsage[] }>();
 
 /** Turns from the tail of a transcript file (cached by size and mtime). Empty when unreadable. */
-export function readTurns(file: string | null): TurnUsage[] {
-  if (!file || !/\.jsonl$/i.test(file)) return [];
+export function readTurns(file: string | null, root: string = PROJECTS_ROOT): TurnUsage[] {
+  // The path came from a file anyone could have edited: it must be a .jsonl regular file inside Claude Code's projects folder,
+  // with no link or junction anywhere between the home folder and the file (a relocated projects folder is not supported).
+  const base = root === PROJECTS_ROOT ? os.homedir() : path.dirname(root);
+  const real = file ? resolveContained(file, root, base) : null;
+  if (!real) return [];
+  // Open first, then judge the opened handle: size and time come from it, and the link check runs after the open.
+  const o = openChecked(real, base);
+  if (!o) return [];
   try {
-    const st = fs.statSync(file);
-    const sig = `${st.size}|${st.mtimeMs}`;
-    const hit = cache.get(file);
+    const sig = `${o.size}|${o.mtimeMs}`;
+    const hit = cache.get(real);
     if (hit && hit.sig === sig) return hit.turns;
-    const len = Math.min(st.size, TAIL_BYTES);
-    const fd = fs.openSync(file, 'r');
-    let text = '';
-    try {
-      const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, st.size - len);
-      text = buf.toString('utf8');
-    } finally {
-      fs.closeSync(fd);
-    }
-    if (st.size > len) text = text.slice(text.indexOf('\n') + 1); // drop the cut first line
+    const len = Math.min(o.size, TAIL_BYTES);
+    const buf = Buffer.alloc(len);
+    fs.readSync(o.fd, buf, 0, len, o.size - len);
+    let text = buf.toString('utf8');
+    if (o.size > len) text = text.slice(text.indexOf('\n') + 1); // drop the cut first line
     const turns = parseTurns(text);
-    cache.set(file, { sig, turns });
+    cache.set(real, { sig, turns });
     if (cache.size > 20) cache.delete(cache.keys().next().value as string);
     return turns;
   } catch {
     return [];
+  } finally {
+    try { fs.closeSync(o.fd); } catch { /* closed */ }
   }
 }
 

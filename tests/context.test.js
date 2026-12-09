@@ -94,23 +94,23 @@ t('pace ignores a drop (a /compact) and is null without growth', () => {
 
 t('no turns: no chip', () => {
   assert.strictEqual(ctx.buildChip(null, [], 0), null);
-  assert.deepStrictEqual(ctx.readTurns(path.join(dir, 'missing.jsonl')), []);
-  assert.deepStrictEqual(ctx.readTurns(path.join(dir, 'notes.txt')), []);
+  assert.deepStrictEqual(ctx.readTurns(path.join(dir, 'missing.jsonl'), dir), []);
+  assert.deepStrictEqual(ctx.readTurns(path.join(dir, 'notes.txt'), dir), []);
 });
 
 t('readTurns reads a real file and follows it as it grows; a huge file is read from the tail only', () => {
   const f = path.join(dir, 's.jsonl');
   fs.writeFileSync(f, turn(1, 100, 0) + '\n');
-  assert.deepStrictEqual(ctx.readTurns(f).map((x) => x.tokens), [101]);
+  assert.deepStrictEqual(ctx.readTurns(f, dir).map((x) => x.tokens), [101]);
   fs.appendFileSync(f, turn(2, 300, 0) + '\n');
-  assert.deepStrictEqual(ctx.readTurns(f).map((x) => x.tokens), [101, 302]);
+  assert.deepStrictEqual(ctx.readTurns(f, dir).map((x) => x.tokens), [101, 302]);
   const big = path.join(dir, 'big.jsonl');
   const filler = JSON.stringify({ type: 'user', message: { content: 'x'.repeat(2000) } });
   const lines = [turn(9, 9, 9)];
   for (let i = 0; i < 600; i++) lines.push(filler);
   lines.push(turn(7, 700, 0));
   fs.writeFileSync(big, lines.join('\n') + '\n');
-  assert.deepStrictEqual(ctx.readTurns(big).map((x) => x.tokens), [707]); // the first turn is outside the tail
+  assert.deepStrictEqual(ctx.readTurns(big, dir).map((x) => x.tokens), [707]); // the first turn is outside the tail
 });
 
 t('status-line script records transcript path, model id, window size and percent', () => {

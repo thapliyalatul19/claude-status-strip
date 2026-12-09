@@ -1,8 +1,8 @@
-import * as fs from 'fs';
 import * as os from 'os';
 import { resetClock } from './resetClock';
 import * as path from 'path';
 import { ContextInput } from './context';
+import { readCapped } from './safeio';
 
 /**
  * Usage data the strip shows. The default source is the file written by bin/status-strip-statusline.js
@@ -59,12 +59,17 @@ export function isoOrNull(v: unknown): string | null {
   return secs === null ? null : new Date(secs * 1000).toISOString();
 }
 
+/** Size limits for the files the strip reads. */
+export const MAX_USAGE_FILE_BYTES = 64 * 1024;
+const MAX_TEXT = 80;
+const MAX_PATH = 1024;
+
 export function parseContext(raw: any): ContextInput | null {
   if (!raw || typeof raw !== 'object') return null;
-  const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+  const str = (v: unknown, max = MAX_TEXT): string | null => (typeof v === 'string' && v ? v.slice(0, max) : null);
   const pos = (v: unknown): number | null => (typeof v === 'number' && isFinite(v) && v > 0 ? v : null);
   const c = {
-    transcriptPath: str(raw.transcriptPath), modelId: str(raw.modelId), windowSize: pos(raw.windowSize), usedPct: numOrNull(raw.usedPct),
+    transcriptPath: str(raw.transcriptPath, MAX_PATH), modelId: str(raw.modelId), windowSize: pos(raw.windowSize), usedPct: numOrNull(raw.usedPct),
     sessionId: str(raw.sessionId), sessionName: str(raw.sessionName), folder: str(raw.folder),
     totalInputTokens: pos(raw.totalInputTokens), claudeVersion: str(raw.claudeVersion)
   };
@@ -87,7 +92,8 @@ export function parseReading(raw: any): Reading | null {
 /** Read the status-line file. Null when it is missing or not a usage record. */
 export function readUsageFile(file: string = USAGE_FILE): Reading | null {
   try {
-    return parseReading(JSON.parse(fs.readFileSync(file, 'utf8')));
+    const text = readCapped(file, MAX_USAGE_FILE_BYTES);
+    return text === null ? null : parseReading(JSON.parse(text));
   } catch {
     return null;
   }
