@@ -61,7 +61,7 @@ t('stale reading with a neutral chip: amber', () => {
 t('usage numbers and chip both in the status-bar text, usage first', () => {
   const c = chip(86);
   const text = bar.barText(reading(23, 14), c.bar, now);
-  assert.strictEqual(text, '5h 23% (resets 3h 0m) · WK 14% (resets 4d 0h) · ' + NAME + ' 86% left, 860K');
+  assert.strictEqual(text, '5h 23% (resets 3h 0m) · WK 14% (resets 4d 0h) · ' + NAME + ' 86% left, 860K · last active chat'); // no chat tab here, so the chip says how it chose
   assert.ok(text.indexOf('5h') < text.indexOf('WK') && text.indexOf('WK') < text.indexOf('86% left'));
 });
 t('no usage reading: only the chip, no setup text', () => {

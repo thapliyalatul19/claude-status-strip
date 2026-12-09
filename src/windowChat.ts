@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
-import { linkBetween, readCapped, resolveContained } from './safeio';
-import { PROJECTS_ROOT, fmtTokens, readTurns, windowFor } from './context';
+import { linkBetween, openChecked, readCapped, resolveContained } from './safeio';
+import { ContextInput, PROJECTS_ROOT, fmtTokens, readTurns, windowFor } from './context';
 
 /**
  * The Context chip for the chat in THIS VS Code window.
@@ -11,7 +11,9 @@ import { PROJECTS_ROOT, fmtTokens, readTurns, windowFor } from './context';
  * Claude Code writes one small file per running session, ~/.claude/sessions/<process id>.json, with the session id and folder.
  * A chat opened in a VS Code window runs as a child of that window's extension host, so a session belongs to this window
  * when its process chain reaches this extension host's own process id. Only process ids are used for that (no command
- * lines, no names). Nothing here touches the network.
+ * lines, no names). A session started by another session, or run in print mode, is a helper and never takes the chip.
+ * The chip follows the chat tab in front: a chat tab's label is the chat's title, which its transcript records.
+ * Nothing here touches the network.
  */
 
 export const SESSIONS_DIR = path.join(os.homedir(), '.claude', 'sessions');
@@ -41,6 +43,8 @@ export interface WindowScan {
   state: 'ok' | 'unknown';
   /** newest transcript first */
   chats: WindowChat[];
+  /** processes of this window that are not chats: started by a chat, or run in print mode */
+  helpers: WindowChat[];
 }
 
 export interface ScanOpts {
@@ -63,7 +67,8 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/;
 
 type Reach = 'yes' | 'no' | 'gone' | 'unknown';
 
-function reaches(procs: ProcTable, pid: number, host: number): Reach {
+/** Walks up from `pid` to `host`; `via` collects the processes in between. */
+function reaches(procs: ProcTable, pid: number, host: number, via: number[] = []): Reach {
   const seen = new Set<number>();
   let cur = pid;
   for (let hop = 0; hop < MAX_HOPS; hop++) {
@@ -73,6 +78,7 @@ function reaches(procs: ProcTable, pid: number, host: number): Reach {
     if (p === host) return 'yes';
     if (p <= 1 || seen.has(p)) return 'no';
     seen.add(cur);
+    via.push(p);
     cur = p;
   }
   return 'no';
@@ -94,6 +100,10 @@ export class WindowResolver {
   private readonly waiting = new Map<string, { since: number; fails: number }>();
   private readonly gaveUp = new Set<string>();
   private readonly now: () => number;
+  private readonly via = new Map<string, number[]>();
+  private readonly helpers = new Set<string>();
+  /** the label of the chat tab that was last in front */
+  focusLabel: string | null = null;
 
   constructor(private readonly o: { hostPid: number; procs: ProcTable; now?: () => number; onChange?: () => void }) {
     this.now = o.now ?? Date.now;
@@ -103,7 +113,7 @@ export class WindowResolver {
     const { procs, hostPid } = this.o;
     const key = pid + '|' + sessionId;
     if (procs.alive && !procs.alive(pid)) {
-      this.known.delete(key); this.waiting.delete(key); this.gaveUp.delete(key);
+      this.known.delete(key); this.waiting.delete(key); this.gaveUp.delete(key); this.via.delete(key); this.helpers.delete(key);
       return 'gone';
     }
     const k = this.known.get(key);
@@ -112,15 +122,17 @@ export class WindowResolver {
     const tableAt = procs.tableAt ? procs.tableAt() : undefined;
     if (tableAt === undefined) {
       // a live source (/proc): no launch, answer now
-      const r = reaches(procs, pid, hostPid);
-      if (r === 'yes' || r === 'no') this.known.set(key, r === 'yes');
+      const via: number[] = [];
+      const r = reaches(procs, pid, hostPid, via);
+      if (r === 'yes' || r === 'no') { this.known.set(key, r === 'yes'); this.via.set(key, via); }
       return r;
     }
     let w = this.waiting.get(key);
     if (!w) { w = { since: this.now(), fails: 0 }; this.waiting.set(key, w); }
     if (tableAt >= w.since) {
-      const r = reaches(procs, pid, hostPid);
-      if (r === 'yes' || r === 'no') { this.known.set(key, r === 'yes'); this.waiting.delete(key); return r; }
+      const via: number[] = [];
+      const r = reaches(procs, pid, hostPid, via);
+      if (r === 'yes' || r === 'no') { this.known.set(key, r === 'yes'); this.via.set(key, via); this.waiting.delete(key); return r; }
       if (r === 'gone') { this.waiting.delete(key); return 'gone'; }
       return this.fail(key, w); // the table could not be read
     }
@@ -131,6 +143,13 @@ export class WindowResolver {
       });
     }
     return 'pending';
+  }
+
+  /** After resolve() said yes: was this session started through another session? Once a helper, always a helper. */
+  isHelper(pid: number, sessionId: string, sessionPids: Set<number>): boolean {
+    const key = pid + '|' + sessionId;
+    if (!this.helpers.has(key) && (this.via.get(key) || []).some((p) => sessionPids.has(p))) this.helpers.add(key);
+    return this.helpers.has(key);
   }
 
   private fail(key: string, w: { since: number; fails: number }): Verdict {
@@ -179,13 +198,12 @@ export function scanWindowChats(o: ScanOpts): WindowScan {
   const dir = o.sessionsDir ?? SESSIONS_DIR;
   const projectsRoot = o.projectsRoot ?? PROJECTS_ROOT;
   const base = dir === SESSIONS_DIR ? os.homedir() : path.dirname(dir);
-  if (linkBetween(base, dir)) return { state: 'ok', chats: [] };
+  if (linkBetween(base, dir)) return { state: 'ok', chats: [], helpers: [] };
   const match = o.matchWindow !== false;
   const resolver = o.resolver ?? new WindowResolver({ hostPid: o.hostPid, procs: o.procs });
   let names: string[] = [];
   try { names = fs.readdirSync(dir).filter((f) => /^\d{1,10}\.json$/.test(f)).slice(0, MAX_SESSION_FILES); } catch { /* no folder: no chats */ }
-  const chats: WindowChat[] = [];
-  let unreadable = 0;
+  const sessions: Array<{ pid: number; sessionId: string; cwd: string; printMode: boolean }> = [];
   for (const name of names) {
     const pid = parseInt(name, 10);
     if (pid === o.hostPid) continue;
@@ -196,20 +214,107 @@ export function scanWindowChats(o: ScanOpts): WindowScan {
     if (j.pid !== undefined && j.pid !== pid) continue;
     const sessionId = typeof j.sessionId === 'string' && ID_RE.test(j.sessionId) ? j.sessionId : null;
     if (!sessionId) continue;
-    const cwd = typeof j.cwd === 'string' ? j.cwd.slice(0, 1024) : '';
+    // `kind` says "interactive" for helpers too, so it is not used
+    sessions.push({ pid, sessionId, cwd: typeof j.cwd === 'string' ? j.cwd.slice(0, 1024) : '', printMode: j.entrypoint === 'sdk-cli' });
+  }
+  const live = new Set(sessions.filter((s) => !o.procs.alive || o.procs.alive(s.pid)).map((s) => s.pid));
+  const chats: WindowChat[] = [];
+  const helpers: WindowChat[] = [];
+  let unreadable = 0;
+  for (const { pid, sessionId, cwd, printMode } of sessions) {
+    let helper = printMode;
     if (match) {
       const r = resolver.resolve(pid, sessionId);
       if (r === 'unknown') { unreadable++; continue; }
       if (r !== 'yes') continue; // not mine, gone, or still being fetched
+      if (resolver.isHelper(pid, sessionId, live)) helper = true;
     } else {
-      if (o.procs.alive && !o.procs.alive(pid)) continue;
+      if (!live.has(pid)) continue;
       if (!(o.folders || []).some((f) => sameFolder(cwd, f))) continue;
     }
     const tr = findTranscript(projectsRoot, sessionId, cwd);
-    chats.push({ pid, sessionId, folder: path.basename(cwd.replace(/[\\/]+$/, '')) || '', transcript: tr ? tr.file : null, mtimeMs: tr ? tr.mtimeMs : 0 });
+    (helper ? helpers : chats).push({ pid, sessionId, folder: path.basename(cwd.replace(/[\\/]+$/, '')) || '', transcript: tr ? tr.file : null, mtimeMs: tr ? tr.mtimeMs : 0 });
   }
   chats.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  return { state: !chats.length && unreadable ? 'unknown' : 'ok', chats };
+  helpers.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return { state: !chats.length && unreadable ? 'unknown' : 'ok', chats, helpers };
+}
+
+// ---- which chat is in front ---------------------------------------------------------------------------------------
+
+const TITLE_HEAD_BYTES = 256 * 1024;
+const TITLE_TAIL_BYTES = 2 * 1024 * 1024;
+const titles = new Map<string, { sig: string; title: string | null }>();
+
+/** The custom title (last one wins), else the automatic title, in the text given. */
+function titleIn(raw: string): string | null {
+  let custom: string | null = null, auto: string | null = null;
+  for (const m of raw.matchAll(/"type":"custom-title","customTitle":"((?:[^"\\]|\\.)*)"/g)) custom = m[1];
+  if (!custom) for (const m of raw.matchAll(/"type":"ai-title","aiTitle":"((?:[^"\\]|\\.)*)"/g)) auto = m[1];
+  const t = custom || auto;
+  try { return t ? JSON.parse('"' + t + '"') : null; } catch { return null; }
+}
+
+/** A chat's title, from the first 256 KiB and the last 2 MiB of its transcript (cached by size and time). */
+function chatTitle(file: string, projectsRoot: string): string | null {
+  const base = projectsRoot === PROJECTS_ROOT ? os.homedir() : path.dirname(projectsRoot);
+  const real = resolveContained(file, projectsRoot, base);
+  const o = real ? openChecked(real, base) : null;
+  if (!real || !o) return null;
+  try {
+    const sig = `${o.size}|${o.mtimeMs}`;
+    const hit = titles.get(real);
+    if (hit && hit.sig === sig) return hit.title;
+    const read = (from: number, len: number): string => {
+      const buf = Buffer.alloc(len);
+      return buf.toString('utf8', 0, fs.readSync(o.fd, buf, 0, len, from));
+    };
+    const tail = Math.min(o.size, TITLE_TAIL_BYTES);
+    const head = o.size > tail ? read(0, Math.min(o.size, TITLE_HEAD_BYTES)) + '\n' : '';
+    const title = titleIn(head + read(o.size - tail, tail));
+    titles.set(real, { sig, title });
+    if (titles.size > 40) titles.delete(titles.keys().next().value as string);
+    return title;
+  } catch {
+    return null;
+  } finally {
+    try { fs.closeSync(o.fd); } catch { /* closed */ }
+  }
+}
+
+/** A tab label means a title when equal, or, for a shortened label ending in "…", when the title starts with it. */
+function labelMeans(label: string, title: string | null): boolean {
+  const l = label.trim();
+  if (!l || !title) return false;
+  const cut = l.endsWith('…') ? l.replace(/…+$/, '').trimEnd() : null;
+  return title === l || (!!cut && title.startsWith(cut));
+}
+
+/**
+ * The label of the chat tab you are in. On a tab that is not a chat (a code file), the chat tab you were in last, while it is
+ * still open. Null: no chat tab to go by (for example the chat is in the side bar).
+ */
+function focusedChatLabel(memory: WindowResolver): string | null {
+  let groups: any;
+  try { groups = require('vscode').window.tabGroups; } catch { return null; } // outside the editor
+  if (!groups) return null;
+  const isChat = (t: any): boolean => !!(t && t.input && /claudeVSCodePanel/.test(String(t.input.viewType || '')));
+  const active = groups.activeTabGroup && groups.activeTabGroup.activeTab;
+  if (isChat(active)) return (memory.focusLabel = String(active.label || ''));
+  const open = (groups.all || []).some((g: any) => (g.tabs || []).some((t: any) => isChat(t) && t.label === memory.focusLabel));
+  return open ? memory.focusLabel : (memory.focusLabel = null);
+}
+
+/** The model chosen in the user's Claude settings (often a short name such as `haiku[1m]`), or null. */
+function settingsModel(sessionsDir: string): string | null {
+  const home = path.dirname(sessionsDir);
+  const text = readCapped(path.join(home, 'settings.json'), 256 * 1024, path.dirname(home));
+  try {
+    const m = text ? JSON.parse(text).model : null;
+    return typeof m === 'string' ? m.slice(0, 120) : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface WindowChip {
@@ -242,11 +347,11 @@ interface Measure {
   source: string;
 }
 
-function measure(chat: WindowChat, o: ChipOpts): Measure | null {
+function measure(chat: WindowChat, o: ChipOpts, chosen: ContextInput | null): Measure | null {
   const turns = readTurns(chat.transcript, o.projectsRoot ?? PROJECTS_ROOT);
   if (!turns.length) return null;
   const last = turns[turns.length - 1];
-  const win = windowFor(null, o.override, last.model);
+  const win = windowFor(chosen, o.override, last.model);
   const known = win.size > 0 && (win.source === 'setting' || last.tokens <= win.size);
   return { name: shortModelName(last.model), tokens: last.tokens, size: known ? win.size : 0, known, source: win.source };
 }
@@ -262,39 +367,61 @@ function line(m: Measure, showUsed: boolean): { text: string; leftPct: number | 
 
 /** The chip for this window, or null when no chat of this window has a reply to measure. */
 export function windowChip(o: ChipOpts): WindowChip | null {
-  const scan = scanWindowChats(o);
+  const resolver = o.resolver ?? new WindowResolver({ hostPid: o.hostPid, procs: o.procs });
+  const scan = scanWindowChats({ ...o, resolver });
   if (scan.state === 'unknown') {
     return {
       text: 'window unknown', bar: 'window unknown', level: 'ok',
       tooltip: 'Context: window unknown. A Claude chat file exists, but this system would not say which VS Code window it belongs to, so no chat is shown rather than a guess.'
     };
   }
-  const rows: Array<{ chat: WindowChat; m: Measure }> = [];
-  for (const chat of scan.chats) {
-    if (!chat.transcript) continue;
-    const m = measure(chat, o);
-    if (m) rows.push({ chat, m });
-    if (rows.length >= 6) break;
+  const projectsRoot = o.projectsRoot ?? PROJECTS_ROOT;
+  const model = settingsModel(o.sessionsDir ?? SESSIONS_DIR);
+  const chosen: ContextInput | null = model ? { transcriptPath: null, modelId: model, windowSize: null, usedPct: null } : null;
+  const label = focusedChatLabel(resolver);
+  const named = scan.chats.map((chat) => ({ chat, title: chat.transcript ? chatTitle(chat.transcript, projectsRoot) : null }));
+  const hits = label === null ? [] : named.filter((x) => labelMeans(label, x.title));
+  const focused = hits.length === 1 ? hits[0].chat : null;
+  const rows: Array<{ chat: WindowChat; title: string | null; m: Measure }> = [];
+  for (const { chat, title } of named) {
+    if (!chat.transcript || (rows.length >= 6 && chat !== focused)) continue;
+    const m = measure(chat, o, chosen);
+    if (m) rows.push({ chat, title, m });
   }
   if (!rows.length) return null;
   const folderMode = o.matchWindow === false;
-  const main = rows[0];
+  const followed = rows.find((r) => r.chat === focused);
+  const main = followed ?? rows[0];
   const shown = line(main.m, o.showUsed);
   const left = line(main.m, false);
   const level: WindowChip['level'] = left.leftPct === null ? 'ok' : left.leftPct < 10 ? 'over' : left.leftPct < 25 ? 'warn' : 'ok';
-  const others = rows.slice(1).map((r) => `Other chat in ${folderMode ? 'this folder' : 'this window'}: ${line(r.m, o.showUsed).text}${r.chat.folder ? ' · folder ' + r.chat.folder : ''}`);
+  const others = rows.filter((r) => r !== main).map((r) => `Other chat in ${folderMode ? 'this folder' : 'this window'}: ${r.title ? r.title.slice(0, 60) + ' · ' : ''}${line(r.m, o.showUsed).text}${r.chat.folder ? ' · folder ' + r.chat.folder : ''}`);
+  const helperLines = scan.helpers.slice(0, 6).map((h) => {
+    const turns = readTurns(h.transcript, projectsRoot);
+    const last = turns[turns.length - 1];
+    return last ? `  ${shortModelName(last.model)}, ${last.tokens.toLocaleString('en-US')} tokens` : '  no reply yet';
+  });
+  const helpers = scan.helpers.length
+    ? [`${scan.helpers.length} helper process${scan.helpers.length === 1 ? '' : 'es'} (not shown in the chip):`, ...helperLines]
+    : [];
   const how = main.m.source === 'setting' ? 'set by you (claudeStatusStrip.contextWindowOverride)' : main.m.source === 'unknown' ? 'unknown' : 'inferred from the model, so it is an estimate';
+  const which = followed
+    ? [`Following the chat tab: ${followed.title}`]
+    : folderMode ? [] : ['Last active chat: no chat tab in front matches exactly one chat of this window, so the chat written last is shown.'];
   const tooltip = [
-    ...(folderMode ? ['Newest chat in this folder (window matching is off: claudeStatusStrip.contextMatchWindow).'] : []),
+    ...(folderMode && !followed ? ['Newest chat in this folder (window matching is off: claudeStatusStrip.contextMatchWindow).'] : []),
+    ...which,
     `Context of the Claude chat in ${folderMode ? 'the workspace folder' : 'this VS Code window'}${main.chat.folder ? ' (folder ' + main.chat.folder + ')' : ''}: ${main.m.tokens.toLocaleString('en-US')} tokens in the newest reply.`,
     main.m.known
       ? `Window size: ${main.m.size.toLocaleString('en-US')} tokens, ${how}. Compaction may happen earlier, so the real room left can be smaller.`
       : 'The window size is unknown for this model, so no percent is shown. Set claudeStatusStrip.contextWindowOverride to your real window size.',
     ...others,
+    ...helpers,
     'At 25% or less left: write a checkpoint of where you are, then run /compact or start a new chat.'
   ].join('\n');
-  const label = folderMode ? shown.text + ' · newest chat in this folder' : shown.text;
-  return { text: label, bar: label, tooltip, level };
+  const suffix = followed ? '' : folderMode ? ' · newest chat in this folder' : ' · last active chat';
+  const text = shown.text + suffix;
+  return { text, bar: text, tooltip, level };
 }
 
 // ---- process data -------------------------------------------------------------------------------------------------

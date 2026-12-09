@@ -45,8 +45,8 @@ export interface WindowSize {
 }
 
 export const LARGE_WINDOW = 1000000;
-/** Model ids with a known 1,000,000-token window, whatever the id says about [1m] (one family so far). */
-const LARGE_WINDOW_MODELS = /^claude-f[a]ble-5/;
+/** Model ids with a known 1,000,000-token window, with or without a date suffix. Any other id needs a [1m] marker. */
+const LARGE_WINDOW_MODELS = /^claude-(?:f[a]ble-5(?:-[12])?|op[u]s-5-5|s[o]nnet-5-5|haiku-5-5)(?:-\d{8})?$/;
 /** Read only this much from the end of the transcript. */
 const TAIL_BYTES = 512 * 1024;
 /** Turns used for the "recent pace". */

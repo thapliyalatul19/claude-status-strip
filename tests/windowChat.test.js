@@ -11,7 +11,8 @@ const j = (...p) => p.join('');
 const BIGMODEL = j('claude-f', 'able-5-2'); // a 1,000,000-token model in the built-in list
 const NAME = j('Fa', 'ble'); // the short name the chip shows for that model
 const RX = (rest, any) => new RegExp((any ? '' : '^') + NAME + (rest ? ' ' + rest : ''));
-const HAIKU = 'claude-haiku-5-5'; // not in the list: size unknown
+const HAIKU = 'claude-haiku-4-5'; // not in the list: size unknown
+const LAST = ' · last active chat'; // no chat tab in these runs
 let n = 0;
 const t = (name, f) => { try { f(); n++; } catch (e) { e.message = name + ': ' + e.message; throw e; } };
 
@@ -66,13 +67,13 @@ t('2. several chats in one window: the newest transcript wins, the hover lists t
 t('3. text and colour: amber under 25% left, red under 10%, a setting shows used', () => {
   clear();
   chat(501, SID1, [[400000, BIGMODEL]]);
-  assert.deepStrictEqual([view(500, { 501: 500 }).text, view(500, { 501: 500 }).level], [NAME + ' 60% left, 600K', 'ok']);
+  assert.deepStrictEqual([view(500, { 501: 500 }).text, view(500, { 501: 500 }).level], [NAME + ' 60% left, 600K' + LAST, 'ok']);
   chat(501, SID1, [[760000, BIGMODEL]]);
-  assert.deepStrictEqual([view(500, { 501: 500 }).text, view(500, { 501: 500 }).level], [NAME + ' 24% left, 240K', 'warn']);
+  assert.deepStrictEqual([view(500, { 501: 500 }).text, view(500, { 501: 500 }).level], [NAME + ' 24% left, 240K' + LAST, 'warn']);
   chat(501, SID1, [[920000, BIGMODEL]]);
   const low = view(500, { 501: 500 });
-  assert.deepStrictEqual([low.text, low.level], [NAME + ' 8% left, 80K', 'over']);
-  assert.strictEqual(view(500, { 501: 500 }, { showUsed: true }).text, NAME + ' 92% used, 920K');
+  assert.deepStrictEqual([low.text, low.level], [NAME + ' 8% left, 80K' + LAST, 'over']);
+  assert.strictEqual(view(500, { 501: 500 }, { showUsed: true }).text, NAME + ' 92% used, 920K' + LAST);
 });
 
 t('4. window size: setting, then the per-model table, else tokens only and no percent', () => {
