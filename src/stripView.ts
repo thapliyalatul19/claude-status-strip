@@ -281,11 +281,17 @@ ${GAUGE_CSS}
   function pctText(w) { return w.state === 'ok' && w.pct != null ? Math.round(w.pct) + '%' : '–'; }
   // Text and the bars / rings colour the same number by different rules, so each hover says which.
   const USED_COLOUR = 'Colour shows how much is used: green below 85%, yellow from 85%, orange from 90%, red from 95%.';
+  const PACE_EXAMPLE = 'Example: 61% used with 40% of the week gone is ahead of pace, so the gauge is red.';
   const PACE_COLOUR = 'Colour shows pace: green while the share used is no more than the share of time passed, yellow up to 10 points over, red beyond that.';
+  function isPace(w) { return normStyle(st.gaugeStyle) !== 'text' && !!w.resetsAt; }
+  // The gauges lead with the pace rule and one example, so red at 61% is not read as a bug.
+  function withColour(title, w, five) {
+    if (w.state === 'ok' && isPace(w)) return PACE_COLOUR + ' ' + PACE_EXAMPLE + '\\n' + title;
+    return title + colourNote(w, five);
+  }
   function colourNote(w, five) {
     if (w.state !== 'ok') return '';
     // With no reset time there is no pace to compare with: the gauges then use the same rule as text.
-    if (normStyle(st.gaugeStyle) !== 'text' && w.resetsAt) return '\\n' + PACE_COLOUR;
     return '\\n' + USED_COLOUR + (five && normStyle(st.gaugeStyle) === 'text' ? ' The 5-hour number is also yellow when the limit is predicted before the reset.' : '');
   }
   function winTitle(w, what) {
@@ -309,13 +315,13 @@ ${GAUGE_CSS}
     $('pw').textContent = pctText(w);
     $('p5').className = 'pct ' + cls(p5);
     $('pw').className = 'pct ' + cls(pw);
-    $('p5').title = winTitle(f, '5-hour') + colourNote(f, true);
-    $('pw').title = winTitle(w, '7-day') + colourNote(w, false);
+    $('p5').title = withColour(winTitle(f, '5-hour'), f, true);
+    $('pw').title = withColour(winTitle(w, '7-day'), w, false);
     $('r5').textContent = f.state === 'ok' ? resetText(countdown(f.resetsAt), level) : '';
     $('rw').textContent = w.state === 'ok' ? resetText(countdown(w.resetsAt), level) : '';
     // 5h hover card + state badge (warn: limit predicted before the reset; exhausted: 100%).
     if (st.five && f.state === 'ok') {
-      $('p5').title = st.five.title + colourNote(f, true);
+      $('p5').title = withColour(st.five.title, f, true);
       $('q5').style.display = st.five.badge ? '' : 'none';
       $('q5').textContent = st.five.badge;
       $('q5').className = 'qbadge ' + st.five.state;

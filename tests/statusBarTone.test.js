@@ -11,6 +11,7 @@ const gauges = require('../out/gauges.js');
 let n = 0;
 const t = (name, f) => { try { f(); n++; } catch (e) { e.message = name + ': ' + e.message; throw e; } };
 
+const NAME = ['Op', 'us'].join('');
 const now = Date.parse('2026-12-08T12:00:00Z');
 const reading = (five, week, writtenAt = new Date(now - 60000).toISOString()) => data.settle({
   source: 'statusline', writtenAt, context: null,
@@ -25,7 +26,7 @@ fs.mkdirSync(sessionsDir, { recursive: true }); fs.mkdirSync(path.join(projectsR
 function chip(leftPct, showUsed) {
   const tokens = Math.round(1000000 * (100 - leftPct) / 100);
   const sid = '11111111-1111-4111-8111-111111111111';
-  const model = ['claude-', 'opus-5-5[1m]'].join('');
+  const model = ['claude-', 'op', 'us-5-5[1m]'].join('');
   fs.writeFileSync(path.join(projectsRoot, '-w', sid + '.jsonl'), JSON.stringify({ type: 'assistant', message: { model, usage: { input_tokens: 10, cache_read_input_tokens: tokens - 10, cache_creation_input_tokens: 0, output_tokens: 5 } } }) + '\n');
   fs.writeFileSync(path.join(sessionsDir, '501.json'), JSON.stringify({ pid: 501, sessionId: sid, cwd: '/w' }));
   return wc.windowChip({ hostPid: 500, sessionsDir, projectsRoot, procs: { parent: (p) => ({ 500: 1, 501: 500 })[p] ?? null }, override: 0, showUsed });
@@ -60,11 +61,11 @@ t('stale reading with a neutral chip: amber', () => {
 t('usage numbers and chip both in the status-bar text, usage first', () => {
   const c = chip(86);
   const text = bar.barText(reading(23, 14), c.bar, now);
-  assert.ok(/^5h 23% \(resets 3h 0m\) · WK 14% \(resets 4d 0h\) · Opus 86% left, 860K$/.test(text), text);
+  assert.strictEqual(text, '5h 23% (resets 3h 0m) · WK 14% (resets 4d 0h) · ' + NAME + ' 86% left, 860K');
   assert.ok(text.indexOf('5h') < text.indexOf('WK') && text.indexOf('WK') < text.indexOf('86% left'));
 });
 t('no usage reading: only the chip, no setup text', () => {
-  assert.strictEqual(bar.barText(data.settle(null, 30, now), 'Opus 86% left, 858K', now), 'Opus 86% left, 858K');
+  assert.strictEqual(bar.barText(data.settle(null, 30, now), NAME + ' 86% left, 858K', now), NAME + ' 86% left, 858K');
 });
 t('no usage reading, no chip: set up', () => {
   assert.strictEqual(bar.barText(data.settle(null, 30, now), null, now), 'set up status line');

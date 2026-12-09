@@ -250,6 +250,7 @@ async function t(name, f) {
       assert.match(els.p5.title, pace);
       assert.match(els.pw.title, pace);
       assert.doesNotMatch(els.pw.title, used);
+      assert.match(els.pw.title, /^Colour shows pace:.*Example: 61% used with 40% of the week gone is ahead of pace, so the gauge is red\.\n/, 'pace wording and the example lead');
       assert.ok(els.gauges.innerHTML.includes('Colour shows pace'), 'the gauge hover carries it');
     }
     assert.doesNotMatch(runPage(viewHtml, 300, { fiveHour: noReading }).p5.title, /Colour/, 'no number, no colour sentence');
