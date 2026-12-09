@@ -43,5 +43,5 @@ for (const f of files) {
 assert.strictEqual([...'x = "https://api.example.com/a"'.matchAll(URL_RE)].length, 1);
 assert.ok(banned[3].test(j("require('ht", "tps')")));
 assert.ok(banned[4].test(j('https://api.anthro', 'pic.com/x')));
-assert.ok(banned[5].test(j('/home/u/.claude/.cred', 'entials.json')));
+assert.ok(banned[5].test(j('/home/you/.claude/.cred', 'entials.json')));
 console.log(`hostScanB: ${files.length} files x ${banned.length} patterns clean; hosts found: ${[...hosts].join(', ') || 'none'}`);
