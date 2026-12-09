@@ -14,7 +14,7 @@ import {
   settle
 } from './data';
 import { normStyle, nextStyle } from './gauges';
-import { SystemProcs, windowChip } from './windowChat';
+import { SystemProcs, WindowResolver, windowChip } from './windowChat';
 import { NO_READING, fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
@@ -48,6 +48,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   const subs: vscode.Disposable[] = [];
   const strip = new StripViewProvider(host);
   const procs = new SystemProcs();
+  const resolver = new WindowResolver({ hostPid: process.pid, procs, onChange: () => refresh() });
   const cfg = <T>(key: string, dflt: T): T => vscode.workspace.getConfiguration('claudeStatusStrip').get<T>(key, dflt);
   const staleAfterMinutes = (): number => {
     const v = cfg<number>('staleAfterMinutes', 30);
@@ -73,9 +74,8 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       }
     }
     const override = cfg<number>('contextWindowOverride', 0);
-    procs.refresh(refresh); // Windows and macOS: a background snapshot of the process table; Linux reads /proc directly
     const chip = cfg<boolean>('contextChipEnabled', true)
-      ? windowChip({ hostPid: process.pid, procs, override: typeof override === 'number' ? override : 0, showUsed: cfg<boolean>('contextShowUsed', false) })
+      ? windowChip({ hostPid: process.pid, procs, resolver, matchWindow: cfg<boolean>('contextMatchWindow', true), folders: (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath), override: typeof override === 'number' ? override : 0, showUsed: cfg<boolean>('contextShowUsed', false) })
       : null;
     paintStatusBar(s, chip ? chip.bar : null);
 

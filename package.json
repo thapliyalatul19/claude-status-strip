@@ -117,6 +117,11 @@
 					"minimum": 0,
 					"description": "Context window size in tokens for the Context chip. 0 = use the size Claude Code reports, else 1,000,000 for a 1M model (a [1m] id or a model in the built-in list); for any other model the chip shows tokens used and 'window size unknown', with no percent."
 				},
+				"claudeStatusStrip.contextMatchWindow": {
+					"type": "boolean",
+					"default": true,
+					"description": "The Context chip shows the chat that belongs to this VS Code window. To tell which window a chat belongs to, the strip asks the system for the list of running programs (process ids only), once when a new chat appears, and never more than once every 20 seconds: on Windows with one short PowerShell command, on macOS with ps, on Linux by reading /proc (nothing is started). Turn this off to start nothing: the chip then shows the newest chat in this workspace folder and says so."
+				},
 				"claudeStatusStrip.contextShowUsed": {
 					"type": "boolean",
 					"default": false,

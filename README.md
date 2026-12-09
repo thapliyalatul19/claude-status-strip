@@ -78,12 +78,14 @@ The chip shows how much context is **left** in the Claude chat of **this VS Code
 
 | | |
 |---|---|
-| Read, always | `~/.claude-status-strip/usage.json` (written by the status-line script), `~/.claude/sessions/*.json` (small session files; only the session id and folder are used), the process ids of running programs (the parent of each chat's process, never names or command lines; on Windows and macOS one short system command lists them in the background), and the last 512 KB of the transcript (`.jsonl`) of each chat in this window, to count the Context chip's tokens. Only token counts, the model name and folder names are used; no message text is shown, stored or sent. |
+| Read, always | `~/.claude-status-strip/usage.json` (written by the status-line script), `~/.claude/sessions/*.json` (small session files; only the session id and folder are used), the process ids of running programs (the parent of each chat's process, never names or command lines; see the paragraph below the table for the one short command this needs), and the last 512 KB of the transcript (`.jsonl`) of each chat in this window, to count the Context chip's tokens. Only token counts, the model name and folder names are used; no message text is shown, stored or sent. |
 | Written, always | `~/.claude-status-strip/usage.json` and a copy of the status-line script in the same folder (by the script and the Set up command). The `claudeStatusStrip.gaugeStyle` setting when you run "Cycle Gauge Style". The last 3 hours of 5-hour readings (time and percent only), in the extension's own VS Code state, so the warning mark survives a window reload. |
 | Written, never | Your Claude settings, your login file. |
 | Sent | Nothing. |
 | Network, other | The "Open claude.ai Usage Page" command asks VS Code to open that page in your browser. The strip's own page is locked down so it cannot load remote content. |
 | Layout | In pane mode the strip runs VS Code commands that shrink its editor group and refocus the chat (`workbench.action.decreaseViewHeight` and the focus-group commands). Show Strip Above / Below closes an open pane and opens it again on that side. |
+
+**The one child process.** To tell which VS Code window a chat belongs to, the strip runs one short system command that lists process ids and their parents (on Windows `powershell.exe` with `Get-CimInstance Win32_Process`, on macOS `ps -A -o pid=,ppid=`; on Linux nothing is started, `/proc` is read). It runs when a new chat appears, never more than once every 20 seconds, and the answer for each chat is kept, so a window with no new chat starts nothing. After 3 failed tries for one chat the chip says `window unknown`. To turn it off, set `claudeStatusStrip.contextMatchWindow` to `false`: the strip then starts nothing, and the chip shows the newest chat in the workspace folder and says `newest chat in this folder`.
 
 The extension reads only the usage file written by the status-line script and the local transcripts of the chats in this window. It reads no login token and sends nothing over the network.
 

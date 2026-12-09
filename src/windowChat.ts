@@ -19,6 +19,12 @@ export const SESSIONS_DIR = path.join(os.homedir(), '.claude', 'sessions');
 /** Parent process id: a number; null = no such process; undefined = it cannot be read (so nothing may be guessed). */
 export interface ProcTable {
   parent(pid: number): number | null | undefined;
+  /** Is the process running? (no child process is started to ask) */
+  alive?(pid: number): boolean;
+  /** Table-backed systems only: ask for a fresh snapshot. False = none was started (one is running, or the last one is under 20 s old). */
+  snapshot?(done: (ok: boolean) => void): boolean;
+  /** Table-backed systems only: when the table in use was started (0 = none yet). Absent = a live source such as /proc. */
+  tableAt?(): number | undefined;
 }
 
 export interface WindowChat {
@@ -42,6 +48,11 @@ export interface ScanOpts {
   sessionsDir?: string;
   projectsRoot?: string;
   procs: ProcTable;
+  /** Remembers which chat belongs to which window, so the system is asked once per chat. Default: a fresh one per call. */
+  resolver?: WindowResolver;
+  /** false = do not match chats to windows: use the newest chat in the workspace folder(s). Default true. */
+  matchWindow?: boolean;
+  folders?: string[];
 }
 
 const MAX_SESSION_FILES = 400;
@@ -65,6 +76,69 @@ function reaches(procs: ProcTable, pid: number, host: number): Reach {
     cur = p;
   }
   return 'no';
+}
+
+
+type Verdict = 'yes' | 'no' | 'gone' | 'pending' | 'unknown';
+
+const MAX_TRIES = 3;
+
+/**
+ * Decides once per chat whether it belongs to this window. A chat's parent never changes, so the answer is kept for the life
+ * of the chat (key: process id + session id; a new process gets a new session file, so a reused process id is a new key).
+ * The process table is asked for only when a live chat is seen that has no answer yet, at most every 20 s; after
+ * 3 failed tries for one chat the resolver gives up and says "unknown" for it. A steady state starts no process at all.
+ */
+export class WindowResolver {
+  private readonly known = new Map<string, boolean>();
+  private readonly waiting = new Map<string, { since: number; fails: number }>();
+  private readonly gaveUp = new Set<string>();
+  private readonly now: () => number;
+
+  constructor(private readonly o: { hostPid: number; procs: ProcTable; now?: () => number; onChange?: () => void }) {
+    this.now = o.now ?? Date.now;
+  }
+
+  resolve(pid: number, sessionId: string): Verdict {
+    const { procs, hostPid } = this.o;
+    const key = pid + '|' + sessionId;
+    if (procs.alive && !procs.alive(pid)) {
+      this.known.delete(key); this.waiting.delete(key); this.gaveUp.delete(key);
+      return 'gone';
+    }
+    const k = this.known.get(key);
+    if (k !== undefined) return k ? 'yes' : 'no';
+    if (this.gaveUp.has(key)) return 'unknown';
+    const tableAt = procs.tableAt ? procs.tableAt() : undefined;
+    if (tableAt === undefined) {
+      // a live source (/proc): no launch, answer now
+      const r = reaches(procs, pid, hostPid);
+      if (r === 'yes' || r === 'no') this.known.set(key, r === 'yes');
+      return r;
+    }
+    let w = this.waiting.get(key);
+    if (!w) { w = { since: this.now(), fails: 0 }; this.waiting.set(key, w); }
+    if (tableAt >= w.since) {
+      const r = reaches(procs, pid, hostPid);
+      if (r === 'yes' || r === 'no') { this.known.set(key, r === 'yes'); this.waiting.delete(key); return r; }
+      if (r === 'gone') { this.waiting.delete(key); return 'gone'; }
+      return this.fail(key, w); // the table could not be read
+    }
+    if (procs.snapshot) {
+      procs.snapshot((ok) => {
+        if (!ok) for (const [kk, ww] of this.waiting) this.fail(kk, ww);
+        if (this.o.onChange) this.o.onChange();
+      });
+    }
+    return 'pending';
+  }
+
+  private fail(key: string, w: { since: number; fails: number }): Verdict {
+    w.fails++;
+    w.since = this.now() + 1; // the next try needs a table taken after this failure
+    if (w.fails >= MAX_TRIES) { this.waiting.delete(key); this.gaveUp.add(key); return 'unknown'; }
+    return 'pending';
+  }
 }
 
 function findTranscript(projectsRoot: string, sessionId: string, cwd: string): { file: string; mtimeMs: number } | null {
@@ -94,12 +168,20 @@ function findTranscript(projectsRoot: string, sessionId: string, cwd: string): {
   return null;
 }
 
+function sameFolder(cwd: string, folder: string): boolean {
+  const norm = (x: string): string => x.replace(/[\\/]+/g, '/').replace(/\/$/, '');
+  const a = norm(cwd), b = norm(folder);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
 /** The chats of this window, newest transcript first. */
 export function scanWindowChats(o: ScanOpts): WindowScan {
   const dir = o.sessionsDir ?? SESSIONS_DIR;
   const projectsRoot = o.projectsRoot ?? PROJECTS_ROOT;
   const base = dir === SESSIONS_DIR ? os.homedir() : path.dirname(dir);
   if (linkBetween(base, dir)) return { state: 'ok', chats: [] };
+  const match = o.matchWindow !== false;
+  const resolver = o.resolver ?? new WindowResolver({ hostPid: o.hostPid, procs: o.procs });
   let names: string[] = [];
   try { names = fs.readdirSync(dir).filter((f) => /^\d{1,10}\.json$/.test(f)).slice(0, MAX_SESSION_FILES); } catch { /* no folder: no chats */ }
   const chats: WindowChat[] = [];
@@ -107,9 +189,6 @@ export function scanWindowChats(o: ScanOpts): WindowScan {
   for (const name of names) {
     const pid = parseInt(name, 10);
     if (pid === o.hostPid) continue;
-    const r = reaches(o.procs, pid, o.hostPid);
-    if (r === 'unknown') { unreadable++; continue; }
-    if (r !== 'yes') continue;
     const text = readCapped(path.join(dir, name), SESSION_FILE_BYTES, base);
     let j: any;
     try { j = text ? JSON.parse(text) : null; } catch { j = null; }
@@ -118,6 +197,14 @@ export function scanWindowChats(o: ScanOpts): WindowScan {
     const sessionId = typeof j.sessionId === 'string' && ID_RE.test(j.sessionId) ? j.sessionId : null;
     if (!sessionId) continue;
     const cwd = typeof j.cwd === 'string' ? j.cwd.slice(0, 1024) : '';
+    if (match) {
+      const r = resolver.resolve(pid, sessionId);
+      if (r === 'unknown') { unreadable++; continue; }
+      if (r !== 'yes') continue; // not mine, gone, or still being fetched
+    } else {
+      if (o.procs.alive && !o.procs.alive(pid)) continue;
+      if (!(o.folders || []).some((f) => sameFolder(cwd, f))) continue;
+    }
     const tr = findTranscript(projectsRoot, sessionId, cwd);
     chats.push({ pid, sessionId, folder: path.basename(cwd.replace(/[\\/]+$/, '')) || '', transcript: tr ? tr.file : null, mtimeMs: tr ? tr.mtimeMs : 0 });
   }
@@ -190,21 +277,24 @@ export function windowChip(o: ChipOpts): WindowChip | null {
     if (rows.length >= 6) break;
   }
   if (!rows.length) return null;
+  const folderMode = o.matchWindow === false;
   const main = rows[0];
   const shown = line(main.m, o.showUsed);
   const left = line(main.m, false);
   const level: WindowChip['level'] = left.leftPct === null ? 'ok' : left.leftPct < 10 ? 'over' : left.leftPct < 25 ? 'warn' : 'ok';
-  const others = rows.slice(1).map((r) => `Other chat in this window: ${line(r.m, o.showUsed).text}${r.chat.folder ? ' · folder ' + r.chat.folder : ''}`);
+  const others = rows.slice(1).map((r) => `Other chat in ${folderMode ? 'this folder' : 'this window'}: ${line(r.m, o.showUsed).text}${r.chat.folder ? ' · folder ' + r.chat.folder : ''}`);
   const how = main.m.source === 'setting' ? 'set by you (claudeStatusStrip.contextWindowOverride)' : main.m.source === 'unknown' ? 'unknown' : 'inferred from the model, so it is an estimate';
   const tooltip = [
-    `Context of the Claude chat in this VS Code window${main.chat.folder ? ' (folder ' + main.chat.folder + ')' : ''}: ${main.m.tokens.toLocaleString('en-US')} tokens in the newest reply.`,
+    ...(folderMode ? ['Newest chat in this folder (window matching is off: claudeStatusStrip.contextMatchWindow).'] : []),
+    `Context of the Claude chat in ${folderMode ? 'the workspace folder' : 'this VS Code window'}${main.chat.folder ? ' (folder ' + main.chat.folder + ')' : ''}: ${main.m.tokens.toLocaleString('en-US')} tokens in the newest reply.`,
     main.m.known
       ? `Window size: ${main.m.size.toLocaleString('en-US')} tokens, ${how}. Compaction may happen earlier, so the real room left can be smaller.`
       : 'The window size is unknown for this model, so no percent is shown. Set claudeStatusStrip.contextWindowOverride to your real window size.',
     ...others,
     'At 25% or less left: write a checkpoint of where you are, then run /compact or start a new chat.'
   ].join('\n');
-  return { text: shown.text, bar: shown.text, tooltip, level };
+  const label = folderMode ? shown.text + ' · newest chat in this folder' : shown.text;
+  return { text: label, bar: label, tooltip, level };
 }
 
 // ---- process data -------------------------------------------------------------------------------------------------
@@ -254,16 +344,40 @@ function readProcStat(pid: number): number | null | undefined {
 
 const SNAPSHOT_MS = 20 * 1000;
 
-/** The process table of this machine. Linux reads /proc per process; Windows and macOS take a bounded snapshot in the background. */
+type ExecFn = (file: string, args: string[], opts: { timeout: number; maxBuffer: number; windowsHide: boolean }, cb: (err: Error | null, out: string | Buffer) => void) => unknown;
+
+export interface SystemProcsOpts {
+  platform?: NodeJS.Platform;
+  exec?: ExecFn;
+  now?: () => number;
+  alive?: (pid: number) => boolean;
+}
+
+/**
+ * The process table of this machine. Linux reads /proc per process (no launch). Windows and macOS take one bounded snapshot
+ * in the background, and only when the resolver asks for it (a new chat was seen), never more often than every 20 s.
+ */
 export class SystemProcs implements ProcTable {
   private table: Record<number, number> | null = null;
-  private at = 0;
+  private startedAt = 0;
+  private lastTry = -Infinity;
   private busy = false;
   private readonly mode: 'proc' | 'win' | 'ps' | 'none';
+  private readonly exec: ExecFn;
+  private readonly now: () => number;
+  private readonly isAlive: (pid: number) => boolean;
 
-  constructor() {
-    this.mode = process.platform === 'linux' ? 'proc' : process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'ps' : 'none';
+  constructor(o: SystemProcsOpts = {}) {
+    const pf = o.platform ?? process.platform;
+    this.mode = pf === 'linux' ? 'proc' : pf === 'win32' ? 'win' : pf === 'darwin' ? 'ps' : 'none';
+    this.exec = o.exec ?? (execFile as unknown as ExecFn);
+    this.now = o.now ?? Date.now;
+    this.isAlive = o.alive ?? ((pid) => {
+      try { process.kill(pid, 0); return true; } catch (e: any) { return !!e && e.code === 'EPERM'; }
+    });
   }
+
+  alive(pid: number): boolean { return this.isAlive(pid); }
 
   parent(pid: number): number | null | undefined {
     if (this.mode === 'proc') return readProcStat(pid);
@@ -271,26 +385,31 @@ export class SystemProcs implements ProcTable {
     return Object.prototype.hasOwnProperty.call(this.table, pid) ? this.table[pid] : null;
   }
 
-  /** Windows and macOS: take a fresh snapshot when the last one is old (at most one runs at a time), then call `done`. */
-  refresh(done: () => void): void {
-    if ((this.mode !== 'win' && this.mode !== 'ps') || this.busy || Date.now() - this.at < SNAPSHOT_MS) return;
+  tableAt(): number | undefined { return this.mode === 'proc' ? undefined : this.table ? this.startedAt : 0; }
+
+  /** Take a snapshot now. False = not started (one is running, or the last try was under 20 s ago, or this system has none). */
+  snapshot(done: (ok: boolean) => void): boolean {
+    if ((this.mode !== 'win' && this.mode !== 'ps') || this.busy || this.now() - this.lastTry < SNAPSHOT_MS) return false;
     this.busy = true;
+    this.lastTry = this.now();
+    const began = this.lastTry;
     const finish = (t: Record<number, number> | null): void => {
       this.busy = false;
-      this.at = Date.now();
-      if (t) { this.table = t; done(); }
+      if (t) { this.table = t; this.startedAt = began; }
+      done(!!t);
     };
     const opts = { timeout: 8000, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
     try {
       if (this.mode === 'win') {
         const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
         const cmd = 'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId | Select-Object ProcessId,ParentProcessId | ConvertTo-Json -Compress';
-        execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', cmd], opts, (err, out) => finish(err ? null : parseWinTable(String(out))));
+        this.exec(exe, ['-NoProfile', '-NonInteractive', '-Command', cmd], opts, (err, out) => finish(err ? null : parseWinTable(String(out))));
       } else {
-        execFile('/bin/ps', ['-A', '-o', 'pid=,ppid='], opts, (err, out) => finish(err ? null : parsePsTable(String(out))));
+        this.exec('/bin/ps', ['-A', '-o', 'pid=,ppid='], opts, (err, out) => finish(err ? null : parsePsTable(String(out))));
       }
     } catch {
       finish(null);
     }
+    return true;
   }
 }

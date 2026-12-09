@@ -8,7 +8,7 @@ const path = require('path');
 const wc = require('../out/windowChat.js');
 
 const j = (...p) => p.join('');
-const FABLE = j('claude-f', 'able-5-2'); // a 1,000,000-token model in the built-in list
+const BIGMODEL = j('claude-f', 'able-5-2'); // a 1,000,000-token model in the built-in list
 const NAME = j('Fa', 'ble'); // the short name the chip shows for that model
 const RX = (rest, any) => new RegExp((any ? '' : '^') + NAME + (rest ? ' ' + rest : ''));
 const HAIKU = 'claude-haiku-5-5'; // not in the list: size unknown
@@ -41,7 +41,7 @@ const clear = () => { for (const f of fs.readdirSync(sessionsDir)) fs.rmSync(pat
 
 t('1. window to chat: each of two windows shows only its own chat', () => {
   clear();
-  chat(501, SID1, [[142000, FABLE]]);
+  chat(501, SID1, [[142000, BIGMODEL]]);
   chat(601, SID2, [[150000, HAIKU]]);
   const tree = { 500: 1, 501: 500, 600: 1, 602: 600, 601: 602 }; // 601 reaches 600 through a helper process
   const a = view(500, tree), b = view(600, tree);
@@ -53,9 +53,9 @@ t('1. window to chat: each of two windows shows only its own chat', () => {
 
 t('2. several chats in one window: the newest transcript wins, the hover lists the others', () => {
   clear();
-  chat(501, SID1, [[142000, FABLE]], 600);
-  chat(502, SID2, [[300000, FABLE]], 5);
-  chat(503, SID3, [[50000, FABLE]], 60);
+  chat(501, SID1, [[142000, BIGMODEL]], 600);
+  chat(502, SID2, [[300000, BIGMODEL]], 5);
+  chat(503, SID3, [[50000, BIGMODEL]], 60);
   const c = view(500, { 500: 1, 501: 500, 502: 500, 503: 500 });
   assert.ok(RX('70% left, 700K').test(c.text), c.text);
   const others = c.tooltip.split('\n').filter((l) => /^Other chat/.test(l));
@@ -65,11 +65,11 @@ t('2. several chats in one window: the newest transcript wins, the hover lists t
 
 t('3. text and colour: amber under 25% left, red under 10%, a setting shows used', () => {
   clear();
-  chat(501, SID1, [[400000, FABLE]]);
+  chat(501, SID1, [[400000, BIGMODEL]]);
   assert.deepStrictEqual([view(500, { 501: 500 }).text, view(500, { 501: 500 }).level], [NAME + ' 60% left, 600K', 'ok']);
-  chat(501, SID1, [[760000, FABLE]]);
+  chat(501, SID1, [[760000, BIGMODEL]]);
   assert.deepStrictEqual([view(500, { 501: 500 }).text, view(500, { 501: 500 }).level], [NAME + ' 24% left, 240K', 'warn']);
-  chat(501, SID1, [[920000, FABLE]]);
+  chat(501, SID1, [[920000, BIGMODEL]]);
   const low = view(500, { 501: 500 });
   assert.deepStrictEqual([low.text, low.level], [NAME + ' 8% left, 80K', 'over']);
   assert.strictEqual(view(500, { 501: 500 }, { showUsed: true }).text, NAME + ' 92% used, 920K');
@@ -82,16 +82,16 @@ t('4. window size: setting, then the per-model table, else tokens only and no pe
   assert.ok(/^Haiku 150K used/.test(u.text) && !/%/.test(u.text), u.text);
   const s = view(500, { 501: 500 }, { override: 200000 });
   assert.ok(/^Haiku 25% left, 50K/.test(s.text), s.text);
-  chat(501, SID1, [[150000, FABLE]]);
+  chat(501, SID1, [[150000, BIGMODEL]]);
   assert.ok(RX('85% left, 850K').test(view(500, { 501: 500 }).text));
 });
 
 t('5. no chat in this window: nothing shown; a closed chat disappears', () => {
   clear();
   assert.strictEqual(view(500, {}), null, 'no session files');
-  chat(601, SID2, [[150000, FABLE]]);
+  chat(601, SID2, [[150000, BIGMODEL]]);
   assert.strictEqual(view(500, { 600: 1, 601: 600 }), null, 'a chat of another window is not this window\'s');
-  chat(501, SID1, [[150000, FABLE]]);
+  chat(501, SID1, [[150000, BIGMODEL]]);
   assert.ok(view(500, { 501: 500 }));
   assert.strictEqual(view(500, { 500: 1 }), null, 'the process is gone');
   fs.rmSync(path.join(sessionsDir, '501.json'));
@@ -100,15 +100,15 @@ t('5. no chat in this window: nothing shown; a closed chat disappears', () => {
 
 t('6. /model mid-chat: the chip follows the newest model in the transcript', () => {
   clear();
-  chat(501, SID1, [[100000, HAIKU], [120000, HAIKU], [130000, FABLE]]);
+  chat(501, SID1, [[100000, HAIKU], [120000, HAIKU], [130000, BIGMODEL]]);
   assert.ok(RX('87% left, 870K').test(view(500, { 501: 500 }).text));
-  chat(501, SID1, [[100000, FABLE], [130000, HAIKU]]);
+  chat(501, SID1, [[100000, BIGMODEL], [130000, HAIKU]]);
   assert.ok(/^Haiku 130K used/.test(view(500, { 501: 500 }).text));
 });
 
 t('7. window unknown: an unreadable process table says so and never guesses', () => {
   clear();
-  chat(501, SID1, [[142000, FABLE]]);
+  chat(501, SID1, [[142000, BIGMODEL]]);
   const blind = { parent: () => undefined };
   const c = view(500, {}, { procs: blind });
   assert.ok(c && /window unknown/.test(c.text) && !RX('',1).test(c.text), c && c.text);
@@ -136,7 +136,7 @@ t('7. process data: /proc stat and the Windows table parse; a loop in the chain 
   assert.strictEqual(wc.parseWinTable('not json'), null);
   assert.strictEqual(wc.parseWinTable(JSON.stringify({ ProcessId: 5, ParentProcessId: 1 }))[5], 1); // a single row is an object
   clear();
-  chat(501, SID1, [[142000, FABLE]]);
+  chat(501, SID1, [[142000, BIGMODEL]]);
   assert.strictEqual(view(500, { 501: 502, 502: 501 }), null, 'a loop never reaches the host');
 });
 
