@@ -35,9 +35,11 @@ Already have a `statusLine` command? Add `--then "<your command>"` inside the co
 
 ![Low use: 9% of the 5-hour limit and 31% of the week, in green](images/gauges-low.png)
 
-### Warnings before the limit
+### Colours and warnings before the limit
 
-The number turns yellow near the limit, and so does the status bar item. A `?` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets.
+Two colour rules. **Bars and rings go by pace**: green while the share used is at or under the share of the window that has passed, yellow up to 10 points over, red beyond. For example, 61% used with 40% of the week gone is ahead of pace, so the ring is red. **The text style goes by the amount used**: yellow from 85%, orange from 90%, red from 95%. The status bar item turns yellow at 85% used, red at 90% used, and yellow when the reading is stale; it also follows the Context chip (yellow under 25% left, red under 10%).
+
+ A `?` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets.
 
 ![Near the limit: the 5-hour number turns yellow](images/near-limit.png)
 
@@ -53,7 +55,14 @@ At 100% the number is red with a mark and the countdown says when you are back. 
 
 ### A Context chip
 
-How full the context window of your Claude Code session is, the tokens used, and about how many more messages fit at the recent pace. At 80% it turns orange and suggests a checkpoint, then `/compact` or a new chat.
+How much context is **left** in the Claude Code chat of **this VS Code window**, for that chat's own model, in one line (made-up numbers): `<Model> 86% left, 858K`. It follows `/model`, turns yellow under 25% left and red under 10% left, and is hidden when the window has no chat. In the status bar the usage numbers come first, then the chip: `5h 23% (resets 3h 0m) · WK 14% (resets 4d 0h) · <Model> 86% left, 860K`.
+
+- **Which chat:** Claude Code writes one small file per running session in `~/.claude/sessions/`. The chip uses only the sessions whose process chain reaches this window's extension host, so a chat in another VS Code window is never shown here. With several chats in one window it shows the one written last and the hover lists the others.
+- **Window unknown:** if the system cannot say which window a chat belongs to, the chip says `window unknown` instead of guessing.
+- **Tokens:** from the newest assistant reply in that chat's local transcript. No message text is shown, stored or sent.
+- **Window size:** the `claudeStatusStrip.contextWindowOverride` setting if above 0, else the model of the newest reply (a model marked `[1m]` or `-1m`, or one in the built-in list, is 1,000,000 tokens). For any other model the chip shows the tokens and *window size unknown* until you set the override.
+- **Show the share used instead:** set `claudeStatusStrip.contextShowUsed`; the colour still goes by what is left.
+- Turn it off with `claudeStatusStrip.contextChipEnabled`.
 
 ![The Context chip](images/chip.png)
 
@@ -68,7 +77,8 @@ Set up the status line, move the strip above or below the chat, change the gauge
 ## Privacy
 
 - Everything stays on your computer: **no network requests and no login token read**.
-- It reads `~/.claude-status-strip/usage.json` (written by the status-line script) and the end of the one chat file the status line named, to count tokens. No message text is shown, stored or sent.
+- It reads `~/.claude-status-strip/usage.json` (written by the status-line script), the small session files in `~/.claude/sessions/` (only the session id and folder are used), and the last 512 KB of the chat file of each chat in this window, to count tokens for the Context chip. Only token counts, the model name and folder names are used. No message text is shown, stored or sent.
+- To tell which VS Code window a chat belongs to, it runs one short system command that lists process ids and their parents (on Windows `powershell.exe` with `Get-CimInstance Win32_Process`, on macOS `ps -A -o pid=,ppid=`; on Linux nothing is started, `/proc` is read). It runs when a new chat appears, at most once every 20 seconds, never on a timer. The process list is used only for the parent of each chat's process, never for names or command lines. Set `claudeStatusStrip.contextMatchWindow` to `false` to start nothing: the chip then shows the newest chat in the workspace folder.
 - It writes only inside `~/.claude-status-strip/`, the `claudeStatusStrip.gaugeStyle` setting, and its own VS Code state. It never writes your Claude settings.
 - Links and junctions on its paths are refused.
 
@@ -97,12 +107,15 @@ With the Claude Code extension installed, the strip is a **Claude Status** secti
 | `claudeStatusStrip.staleAfterMinutes` | `30` | Age after which a reading is marked STALE. |
 | `claudeStatusStrip.contextChipEnabled` | `true` | Show the Context chip. |
 | `claudeStatusStrip.contextWindowOverride` | `0` | Window size in tokens for the Context chip; 0 = automatic. |
+| `claudeStatusStrip.contextShowUsed` | `false` | Show the share used (`14% used`) instead of the share left. |
+| `claudeStatusStrip.contextMatchWindow` | `true` | Match each chat to its VS Code window. Off: nothing is started and the chip shows the newest chat in the workspace folder. |
 
 ## Troubleshooting
 
 - **"waiting for a terminal Claude Code reply":** send a message in a terminal Claude Code session (the `claude` command). The chat panel in VS Code does not run the status line.
 - **A window shows a dash:** Claude Code sends usage windows for Pro and Max subscribers, after the first reply of a session.
 - **Numbers marked STALE:** they move only while a session is replying. Raise `claudeStatusStrip.staleAfterMinutes` if you like.
+- **The chip says "window unknown":** the process list could not be read; the chip will not guess. Set `claudeStatusStrip.contextMatchWindow` to `false` to use the newest chat in the folder instead.
 - **The chip says "window size unknown":** set `claudeStatusStrip.contextWindowOverride` to your window size in tokens.
 - **Several Claude Code windows at once:** they write the same file; the last write wins.
 - **After a Claude Code update** the strip can stop working until it is updated.

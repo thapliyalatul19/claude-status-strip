@@ -14,7 +14,8 @@ import {
   settle
 } from './data';
 import { normStyle, nextStyle } from './gauges';
-import { buildChip, fmtTokens, readTurns } from './context';
+import { barText, barTone } from './barText';
+import { SystemProcs, WindowResolver, windowChip } from './windowChat';
 import { NO_READING, fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
@@ -47,6 +48,8 @@ export interface Core {
 export function start(host: Host, context: vscode.ExtensionContext, statusItem: vscode.StatusBarItem): Core {
   const subs: vscode.Disposable[] = [];
   const strip = new StripViewProvider(host);
+  const procs = new SystemProcs();
+  const resolver = new WindowResolver({ hostPid: process.pid, procs, onChange: () => refresh() });
   const cfg = <T>(key: string, dflt: T): T => vscode.workspace.getConfiguration('claudeStatusStrip').get<T>(key, dflt);
   const staleAfterMinutes = (): number => {
     const v = cfg<number>('staleAfterMinutes', 30);
@@ -72,8 +75,10 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       }
     }
     const override = cfg<number>('contextWindowOverride', 0);
-    const chip = cfg<boolean>('contextChipEnabled', true) ? buildChip(s.context, readTurns(s.context?.transcriptPath ?? null), typeof override === 'number' ? override : 0) : null;
-    paintStatusBar(s, chip?.sizeUnknown ? `ctx ${fmtTokens(chip.tokens)}` : chip?.level === 'ok' ? `ctx ${Math.round(chip.pct)}%` : chip ? `ctx ${chip.over ? '>100%' : Math.round(chip.pct) + '%'} !` : null);
+    const chip = cfg<boolean>('contextChipEnabled', true)
+      ? windowChip({ hostPid: process.pid, procs, resolver, matchWindow: cfg<boolean>('contextMatchWindow', true), folders: (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath), override: typeof override === 'number' ? override : 0, showUsed: cfg<boolean>('contextShowUsed', false) })
+      : null;
+    paintStatusBar(s, chip ? chip.bar : null, chip ? chip.level : null);
 
     const state: StripState = {
       fiveHour: s.fiveHour,
@@ -91,22 +96,17 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     strip.update(state);
   }
 
-  function paintStatusBar(s: Settled, ctxText: string | null): void {
+  function paintStatusBar(s: Settled, ctxText: string | null, chipLevel: 'ok' | 'warn' | 'over' | null): void {
     if (!cfg<boolean>('statusBarEnabled', true)) {
       statusItem.hide();
       return;
     }
-    const part = (label: string, w: Settled['fiveHour']): string | null =>
-      w.state === 'ok' ? `${label} ${fmtPct(w.pct)} (resets ${fmtCountdown(w.resetsAt)})` : w.state === 'waiting' && !s.missing ? `${label} waiting` : null;
-    const parts = [part('5h', s.fiveHour), part('WK', s.weekly), ctxText].filter((x): x is string => x !== null);
-    const body = parts.length ? parts.join(' · ') : s.missing ? 'set up status line' : WAITING_TEXT;
+    const body = barText(s, ctxText);
     const staleTag = !s.missing && s.stale ? ' · STALE' : '';
     statusItem.text = `$(dashboard) ${body}${staleTag}`;
-    const worst = Math.max(s.fiveHour.pct ?? 0, s.weekly.pct ?? 0);
-    statusItem.backgroundColor =
-      worst >= 90 ? new vscode.ThemeColor('statusBarItem.errorBackground')
-        : worst >= 85 || s.missing || s.stale ? new vscode.ThemeColor('statusBarItem.warningBackground')
-          : undefined;
+    const tone = barTone(s, chipLevel);
+    statusItem.backgroundColor = tone === 'error' ? new vscode.ThemeColor('statusBarItem.errorBackground')
+      : tone === 'warning' ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     const md = new vscode.MarkdownString(undefined, true);
     md.appendMarkdown('**Claude Status Strip**\n\n');
     if (s.missing) {
