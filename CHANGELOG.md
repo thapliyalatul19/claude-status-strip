@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- The context chip hover lists the shown chat's recent sub-agents.
+- A new chat with no reply yet says so (`no reply yet in this chat`) instead of showing another chat's model.
+
 ## 0.4.0
 
 Status Strip shows your Claude Code usage next to the chat and in the VS Code status bar: 5-hour and weekly usage as a percent used, a countdown to each reset, a warning when your recent pace would reach the 5-hour limit before it resets, and the context left in your chat.

@@ -420,6 +420,13 @@ export function windowChip(o: ChipOpts): WindowChip | null {
     const m = measure(chat, o, chosen);
     if (m) rows.push({ chat, title, m });
   }
+  if (focused && !rows.some((r) => r.chat === focused)) {
+    const text = 'no reply yet in this chat';
+    return {
+      text, bar: text, level: 'ok',
+      tooltip: `Following the chat tab: ${named.find((x) => x.chat === focused)?.title ?? ''}\nThe chat tab in front matches this chat, and it has no reply yet, so there is no model or context to show. The first reply will fill it in.`
+    };
+  }
   if (!rows.length) return null;
   const folderMode = o.matchWindow === false;
   const followed = rows.find((r) => r.chat === focused);

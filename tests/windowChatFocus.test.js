@@ -192,6 +192,27 @@ t('hover: subagents of the shown chat written in the last 5 minutes, never in th
   fs.rmSync(path.join(projectDir, sid('1')), { recursive: true });
 });
 
+t('a matched chat with no reply yet says so and borrows no other model', () => {
+  reset(); four();
+  chat(505, '5', { title: 'Echo new chat', model: BIG, tokens: 50000, age: 5 });
+  const file = path.join(projectDir, sid('5') + '.jsonl');
+  const head = JSON.stringify({ type: 'ai-title', aiTitle: 'Echo new chat' });
+  fs.writeFileSync(file, [head, JSON.stringify({ type: 'user', message: { content: 'hi' } })].join(String.fromCharCode(10)) + String.fromCharCode(10));
+  const view = windowOf({ ...FOUR, 505: 500 });
+  focus('Echo new chat');
+  const c = view();
+  assert.ok(c, 'a chip is shown');
+  assert.match(c.text, /no reply yet in this chat/, c.text);
+  assert.ok(!/Op.s|S.nnet|Haiku|%|last active chat/.test(c.text), c.text);
+  assert.match(c.tooltip, /matches this chat/);
+  assert.match(c.tooltip, /no reply yet/);
+  assert.ok(!/no chat tab in front matches/.test(c.tooltip));
+  fs.writeFileSync(file, [head, turn(250000, MID)].join(String.fromCharCode(10)) + String.fromCharCode(10));
+  assert.match(view().text, /^S.nnet 75% left, 750K$/, 'after its first reply: its own model and percent');
+  focus('Nothing like it');
+  assert.match(view().text, /· last active chat$/, 'no match keeps the labelled fallback');
+});
+
 const settle = () => new Promise((r) => setImmediate(r));
 (async () => {
   try {
