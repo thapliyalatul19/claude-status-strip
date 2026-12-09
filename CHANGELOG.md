@@ -15,7 +15,7 @@ Status Strip shows how much of your Claude Code usage you have used, next to the
 - Light themes draw the strip in the theme's colours; the warning mark is readable and is back right after a window reload.
 - New icon and name: "Status Strip for Claude Code".
 
-Privacy: no network request and no login token read. The strip reads one chat file only from inside `~/.claude/projects`, never through a link, and refuses network-share paths and oversized files. It never edits your Claude settings file.
+Privacy: no network request and no login token read. The strip reads the small session files in `~/.claude/sessions` and the chat files of this window's chats, only from inside `~/.claude`, never through a link, and refuses network-share paths and oversized files. To tell which VS Code window a chat belongs to it runs one short system command that lists process ids and their parents, once per new chat; the setting `claudeStatusStrip.contextMatchWindow` turns that off. It never edits your Claude settings file.
 ## 0.2.0
 
 - The source is now TypeScript in `src/`; `out/` is built, not committed.
