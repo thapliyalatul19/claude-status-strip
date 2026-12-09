@@ -114,7 +114,7 @@
 					"type": "number",
 					"default": 0,
 					"minimum": 0,
-					"description": "Context window size in tokens for the Context chip. 0 = use the size Claude Code reports, else 1,000,000 for a 1M model id and 200,000 for any other."
+					"description": "Context window size in tokens for the Context chip. 0 = use the size Claude Code reports, else 1,000,000 for a 1M model (a [1m] id or a Fable 5 model); for any other model the chip shows tokens used and 'window size unknown', with no percent."
 				},
 				"claudeStatusStrip.staleAfterMinutes": {
 					"type": "number",
