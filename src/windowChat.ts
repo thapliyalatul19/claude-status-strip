@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import { linkBetween, openChecked, readCapped, resolveContained } from './safeio';
-import { ContextInput, PROJECTS_ROOT, fmtTokens, readTurns, windowFor } from './context';
+import { ContextInput, PROJECTS_ROOT, TurnUsage, fmtTokens, parseTurns, readTurns, windowFor } from './context';
 
 /**
  * The Context chip for the chat in THIS VS Code window.
@@ -305,6 +305,38 @@ function focusedChatLabel(memory: WindowResolver): string | null {
   return open ? memory.focusLabel : (memory.focusLabel = null);
 }
 
+const SUBAGENT_RECENT_MS = 5 * 60 * 1000;
+const SUBAGENT_TAIL_BYTES = 128 * 1024;
+
+/** The newest reply of each subagent of a chat that was written in the last 5 minutes (<chat>/subagents/agent-*.jsonl). */
+function recentSubagents(chat: WindowChat, projectsRoot: string): TurnUsage[] {
+  if (!chat.transcript) return [];
+  const base = projectsRoot === PROJECTS_ROOT ? os.homedir() : path.dirname(projectsRoot);
+  const dir = path.join(path.dirname(chat.transcript), chat.sessionId, 'subagents');
+  if (linkBetween(base, dir)) return [];
+  let names: string[] = [];
+  try { names = fs.readdirSync(dir).filter((f) => /^agent-[\w-]+\.jsonl$/.test(f)).slice(0, 200); } catch { return []; }
+  const out: TurnUsage[] = [];
+  for (const name of names) {
+    const real = resolveContained(path.join(dir, name), projectsRoot, base);
+    const o = real ? openChecked(real, base) : null;
+    if (!o) continue;
+    try {
+      if (Date.now() - o.mtimeMs > SUBAGENT_RECENT_MS) continue;
+      const buf = Buffer.alloc(Math.min(o.size, SUBAGENT_TAIL_BYTES));
+      fs.readSync(o.fd, buf, 0, buf.length, o.size - buf.length);
+      // every entry in a subagent's own file is marked as a side chain, which the main-thread reader skips
+      const turns = parseTurns(buf.toString('utf8').replace(/"isSidechain":true/g, '"isSidechain":false'));
+      if (turns.length) out.push(turns[turns.length - 1]);
+    } catch {
+      /* unreadable: not listed */
+    } finally {
+      try { fs.closeSync(o.fd); } catch { /* closed */ }
+    }
+  }
+  return out;
+}
+
 /** The model chosen in the user's Claude settings (often a short name such as `haiku[1m]`), or null. */
 function settingsModel(sessionsDir: string): string | null {
   const home = path.dirname(sessionsDir);
@@ -404,6 +436,10 @@ export function windowChip(o: ChipOpts): WindowChip | null {
   const helpers = scan.helpers.length
     ? [`${scan.helpers.length} helper process${scan.helpers.length === 1 ? '' : 'es'} (not shown in the chip):`, ...helperLines]
     : [];
+  const agents = recentSubagents(main.chat, projectsRoot);
+  const agentLines = agents.length
+    ? [`${agents.length} subagent${agents.length === 1 ? '' : 's'} of this chat, written in the last 5 minutes:`, ...agents.slice(0, 6).map((a) => `  ${shortModelName(a.model)}, ${a.tokens.toLocaleString('en-US')} tokens`)]
+    : [];
   const how = main.m.source === 'setting' ? 'set by you (claudeStatusStrip.contextWindowOverride)' : main.m.source === 'unknown' ? 'unknown' : 'inferred from the model, so it is an estimate';
   const which = followed
     ? [`Following the chat tab: ${followed.title}`]
@@ -417,6 +453,7 @@ export function windowChip(o: ChipOpts): WindowChip | null {
       : 'The window size is unknown for this model, so no percent is shown. Set claudeStatusStrip.contextWindowOverride to your real window size.',
     ...others,
     ...helpers,
+    ...agentLines,
     'At 25% or less left: write a checkpoint of where you are, then run /compact or start a new chat.'
   ].join('\n');
   const suffix = followed ? '' : folderMode ? ' · newest chat in this folder' : ' · last active chat';

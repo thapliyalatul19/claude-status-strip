@@ -51,10 +51,10 @@ const chatTab = (label) => ({ label, input: { viewType: 'mainThreadWebview-claud
 const fileTab = (label) => ({ label, input: {} });
 const focus = (label) => { let t = editor.tabs.find((x) => x.label === label); if (!t) { t = chatTab(label); editor.tabs.push(t); } editor.active = t; };
 const procs = (tree) => ({ parent: (pid) => (pid in tree ? tree[pid] : null) });
-function windowOf(tree) {
+function windowOf(tree, override = 1000000) { // a set size, so these checks are about which chat is shown, not its size
   const p = procs(tree);
   const resolver = new wc.WindowResolver({ hostPid: 500, procs: p });
-  return () => wc.windowChip({ hostPid: 500, sessionsDir, projectsRoot, procs: p, resolver, override: 0, showUsed: false });
+  return () => wc.windowChip({ hostPid: 500, sessionsDir, projectsRoot, procs: p, resolver, override, showUsed: false });
 }
 const FOUR = { 501: 500, 502: 500, 503: 500, 504: 500 };
 function four() {
@@ -77,9 +77,10 @@ t('focus A, B, A: the chip follows each change', () => {
 
 t('a shortened tab label matches by its start', () => {
   reset(); four();
+  chat(501, '1', { title: 'Alpha plan for the spring planting beds', model: BIG, tokens: 100000, age: 400 }); // not the newest
   const view = windowOf(FOUR);
-  focus('Delta review of the long…');
-  assert.match(view().text, /^Op.s 60% left, 600K$/);
+  focus('Alpha plan for the sprin…');
+  assert.match(view().text, /^Op.s 90% left, 900K$/);
 });
 
 t('a code file tab keeps the chat you were in; closing that chat tab ends it, with the label', () => {
@@ -134,7 +135,7 @@ t('settings alias opus[1m] gives a 1,000,000 window to a full id of that family'
     reset('opus[1m]');
     chat(501, '1', { title: 'Alpha plan', model, tokens: 142000 });
     focus('Alpha plan');
-    assert.match(windowOf({ 501: 500 })().text, /^Op.s 86% left, 858K$/, model);
+    assert.match(windowOf({ 501: 500 }, 0)().text, /^Op.s 86% left, 858K$/, model);
   }
 });
 
@@ -143,7 +144,7 @@ t('an alias of another family, or without 1m, sizes nothing', () => {
     reset(alias);
     chat(501, '1', { title: 'Alpha plan', model: OLDER, tokens: 142000 });
     focus('Alpha plan');
-    assert.match(windowOf({ 501: 500 })().text, /142K used · window size unknown/, alias);
+    assert.match(windowOf({ 501: 500 }, 0)().text, /142K used · window size unknown/, alias);
   }
 });
 
@@ -167,6 +168,30 @@ t('hover: each other chat on one line (title, model, left), then the helper proc
   assert.ok(lines.some((l) => /^ {2}S.nnet, 77,000 tokens$/.test(l)) && lines.some((l) => /^ {2}Haiku, 12,000 tokens$/.test(l)), lines.join('|'));
 });
 
+t('hover: subagents of the shown chat written in the last 5 minutes, never in the chip', () => {
+  reset(); four();
+  const dir = path.join(projectDir, sid('1'), 'subagents');
+  fs.mkdirSync(dir, { recursive: true });
+  const agent = (name, tokens, ageSec) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, turn(tokens, MID, { isSidechain: true }) + '\n');
+    const when = new Date(Date.now() - ageSec * 1000);
+    fs.utimesSync(file, when, when);
+  };
+  agent('agent-aaa111.jsonl', 33000, 5);
+  agent('agent-bbb222.jsonl', 44000, 3600);
+  const view = windowOf(FOUR);
+  focus('Alpha plan');
+  const c = view();
+  assert.match(c.text, /^Op.s 90% left, 900K$/);
+  const lines = c.tooltip.split('\n');
+  assert.ok(lines.includes('1 subagent of this chat, written in the last 5 minutes:'), lines.join('|'));
+  assert.ok(lines.some((l) => /^ {2}S.nnet, 33,000 tokens$/.test(l)) && !/44,000/.test(c.tooltip), lines.join('|'));
+  focus('Bravo fix');
+  assert.ok(!/subagent/.test(view().tooltip), 'they belong to the first chat only');
+  fs.rmSync(path.join(projectDir, sid('1')), { recursive: true });
+});
+
 const settle = () => new Promise((r) => setImmediate(r));
 (async () => {
   try {
@@ -177,7 +202,7 @@ const settle = () => new Promise((r) => setImmediate(r));
     const exec = (file, args, opts, cb) => { calls++; queueMicrotask(() => cb(null, JSON.stringify(Object.entries(tree).map(([p, q]) => ({ ProcessId: Number(p), ParentProcessId: q }))))); };
     const p = new wc.SystemProcs({ platform: 'win32', exec, now: () => clock, alive: (x) => x in tree });
     const resolver = new wc.WindowResolver({ hostPid: 500, procs: p, now: () => clock });
-    const view = () => wc.windowChip({ hostPid: 500, sessionsDir, projectsRoot, procs: p, resolver, override: 0, showUsed: false });
+    const view = () => wc.windowChip({ hostPid: 500, sessionsDir, projectsRoot, procs: p, resolver, override: 1000000, showUsed: false });
     view(); await settle();
     for (let s = 0; s < 40; s++) { clock += 15000; focus(s % 2 ? 'Alpha plan' : 'Bravo fix'); assert.ok(view()); await settle(); }
     assert.strictEqual(calls, 1, 'focus changes start no process');
