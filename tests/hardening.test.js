@@ -16,7 +16,7 @@ const need = (mod, ...names) => { if (mod.__missing) assert.fail('module missing
 function link(target, at, kind) {
   try { fs.symlinkSync(target, at, kind); return true; } catch (e) { return false; }
 }
-t('S1 a transcript outside the Claude Code projects folder is not read', () => {
+t('a transcript outside the Claude Code projects folder is not read', () => {
   const c = load('context');
   const root = fs.mkdtempSync(path.join(tmp, 'proj-')); const other = fs.mkdtempSync(path.join(tmp, 'other-'));
   const line = JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 12345 } } }) + '\n';
@@ -28,7 +28,7 @@ t('S1 a transcript outside the Claude Code projects folder is not read', () => {
   else skipped++;
 });
 
-t('S2 UNC and network-style paths are refused before any file call, and a directory named x.jsonl is not read', () => {
+t('UNC and network-style paths are refused before any file call, and a directory named x.jsonl is not read', () => {
   const c = load('context'); const sio = load('safeio'); need(sio, 'isRemotePath');
   for (const p of ['\\\\server.example\\share\\x.jsonl', '//server.example/share/x.jsonl', '\\\\?\\UNC\\h\\s\\x.jsonl', '\\\\.\\pipe\\x.jsonl']) assert.strictEqual(sio.isRemotePath(p), true, p);
   assert.strictEqual(sio.isRemotePath('C:\\Users\\a\\x.jsonl'), false);
@@ -59,16 +59,16 @@ t('B6d the status-line helper writes through an exclusive random temp file and d
   assert.doesNotMatch(src, /\.\$\{process\.pid\}\.tmp/, 'predictable temp name');
 });
 
-t('S6 a home path with shell-sensitive characters is refused instead of quoted', () => {
+t('a home path with shell-sensitive characters is refused instead of quoted', () => {
   const su = load('setup');
   for (const bad of ['/home/a$HOME/x.js', '/home/a`x`/x.js', '/home/a"b/x.js', 'C:\\Users\\a%PATH%\\x.js', "/home/it's/x.js", '/home/a\nb/x.js', '/home/a;b/x.js', '/home/a&b/x.js'])
     assert.throws(() => su.statusLineSnippet(bad), /cannot be quoted safely/, bad);
   assert.doesNotThrow(() => su.statusLineSnippet('C:\\Users\\Jo Smith\\.claude-status-strip\\status-strip-statusline.js'));
 });
 
-// ---------- Should-fix S8-S16 ----------
+// ---------- Should-fix ----------
 
-t('S4 a big usage file is skipped by size before it is read, and long strings are cut to 80', () => {
+t('a big usage file is skipped by size before it is read, and long strings are cut to 80', () => {
   const d = load('data');
   const dir = fs.mkdtempSync(path.join(tmp, 'big-'));
   const uf = path.join(dir, 'usage.json'); fs.writeFileSync(uf, JSON.stringify({ writtenAt: new Date().toISOString(), fiveHourPct: 5, context: { transcriptPath: 'x.jsonl', sessionName: 'N'.repeat(5 << 20) } }));
@@ -82,6 +82,6 @@ t('S4 a big usage file is skipped by size before it is read, and long strings ar
   const failures = [];
   for (const [name, f] of tests) { try { await f(); n++; } catch (e) { failures.push(name); console.log('RED  ' + name + ' :: ' + String(e.message).split('\n')[0].slice(0, 160)); } }
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`strip8b: ${n}/${tests.length} passed, ${failures.length} failed, ${skipped} case(s) skipped (no link permission here)`);
+  console.log(`hardening: ${n}/${tests.length} passed, ${failures.length} failed, ${skipped} case(s) skipped (no link permission here)`);
   if (failures.length) process.exit(1);
 })();

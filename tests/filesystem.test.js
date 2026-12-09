@@ -1,4 +1,4 @@
-// STRIP10 group 1 (B6, filesystem): the second re-check's remaining items, as behaviour tests with synthetic data only.
+// Found in an independent review (filesystem): the independent review's remaining items, as behaviour tests with synthetic data only.
 // Directory links are built as junctions (no privilege needed on Windows). A case that cannot build a link says so and is counted.
 'use strict';
 const assert = require('assert');
@@ -132,6 +132,6 @@ t('B6.5b a real 30 MB pipe does not hang or fail the status line', () => {
   const failures = [];
   for (const [name, f] of tests) { try { await f(); n++; } catch (e) { failures.push(name); console.log('RED  ' + name + ' :: ' + String(e.message).split('\n')[0].slice(0, 200)); } }
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`strip10-b6: ${n}/${tests.length} passed, ${failures.length} failed, ${skipped} case(s) skipped (no link permission here)`);
+  console.log(`filesystem: ${n}/${tests.length} passed, ${failures.length} failed, ${skipped} case(s) skipped (no link permission here)`);
   if (failures.length) process.exit(1);
 })();

@@ -1,4 +1,4 @@
-// STRIP10 chip fix: the window size is never guessed. Run: npm test.
+// Window size: the window size is never guessed. Run: npm test.
 'use strict';
 const assert = require('assert');
 const ctx = require('../out/context.js');
@@ -65,5 +65,5 @@ t('the size reported by the status line and the setting still win', () => {
   assert.strictEqual(ctx.buildChip(input(), turnsOf(FB, 100000), 500000).size, 500000);
 });
 
-if (bad.length) { console.log(bad.join(String.fromCharCode(10))); throw new Error('strip10-chip: ' + bad.length + ' red, ' + n + ' passed'); }
-console.log('strip10-chip: ' + n + ' passed');
+if (bad.length) { console.log(bad.join(String.fromCharCode(10))); throw new Error('window size: ' + bad.length + ' red, ' + n + ' passed'); }
+console.log('window size: ' + n + ' passed');

@@ -21,7 +21,7 @@ t('window size: setting beats the status line, which beats the model id', () => 
   assert.deepStrictEqual(ctx.windowFor(input, 0), { size: 1000000, source: 'statusline' });
   assert.deepStrictEqual(ctx.windowFor(input, 500000), { size: 500000, source: 'setting' });
   assert.deepStrictEqual(ctx.windowFor({ ...input, windowSize: null, modelId: 'claude-opus-5-5[1m]' }, 0), { size: 1000000, source: 'model' });
-  assert.deepStrictEqual(ctx.windowFor({ ...input, windowSize: null }, 0), { size: 0, source: 'unknown' }); // STRIP10: no 200,000 guess
+  assert.deepStrictEqual(ctx.windowFor({ ...input, windowSize: null }, 0), { size: 0, source: 'unknown' }); // no 200,000 guess
   assert.deepStrictEqual(ctx.windowFor(null, 0), { size: 0, source: 'unknown' });
 });
 

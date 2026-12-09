@@ -1,5 +1,5 @@
 'use strict';
-// STRIP9: a valid transcript under <home>\.claude\projects must give a context reading, also with spaces in the home path;
+// Home path: a valid transcript under <home>\.claude\projects must give a context reading, also with spaces in the home path;
 // one directly in the home folder (outside projects) must not.
 const test = require('node:test');
 const assert = require('assert');
@@ -12,7 +12,7 @@ function chatLine(tokens) {
   return JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: 'x', usage: { input_tokens: 1000, cache_read_input_tokens: tokens - 3000, cache_creation_input_tokens: 2000, output_tokens: 5 } } });
 }
 function fakeHome() {
-  const h = fs.mkdtempSync(path.join(os.tmpdir(), 'strip9 home '));
+  const h = fs.mkdtempSync(path.join(os.tmpdir(), 'home path '));
   fs.mkdirSync(path.join(h, '.claude', 'projects', 'invented'), { recursive: true });
   return h;
 }
