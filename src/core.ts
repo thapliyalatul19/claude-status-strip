@@ -217,6 +217,9 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       if (e.affectsConfiguration('claudeStatusStrip')) refresh();
     })
   );
+  // The Context chip follows the chat tab in front.
+  const tabs = vscode.window?.tabGroups;
+  if (tabs) subs.push(tabs.onDidChangeTabs(() => refresh()), tabs.onDidChangeTabGroups(() => refresh()));
   const tick = setInterval(() => { watchUsage(); refresh(); }, REPAINT_MS);
   subs.push({ dispose: () => clearInterval(tick) });
 
