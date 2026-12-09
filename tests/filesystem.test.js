@@ -128,6 +128,39 @@ t('B6.5b a real 30 MB pipe does not hang or fail the status line', () => {
   assert.ok(r.stdout.length > 0);
 });
 
+// Found in an independent review: the parent-folder link check must run BEFORE the open, so a linked path is never opened at all.
+function countOpens(fn) {
+  const origOpen = fs.openSync, origRead = fs.readSync; let opens = 0, reads = 0;
+  fs.openSync = function (...a) { opens++; return origOpen.apply(fs, a); };
+  fs.readSync = function (...a) { reads++; return origRead.apply(fs, a); };
+  let result;
+  try { result = fn(); } finally { fs.openSync = origOpen; fs.readSync = origRead; }
+  return { result, opens, reads };
+}
+t('B6.6 safeio: a path under a linked parent folder is refused with zero opens and zero reads; a normal path still reads', () => {
+  const sio = load('safeio');
+  const base = fs.mkdtempSync(path.join(tmp, 'home6-')); const outside = fs.mkdtempSync(path.join(tmp, 'out6-'));
+  fs.writeFileSync(path.join(outside, 'a.json'), '{"x":1}');
+  fs.mkdirSync(path.join(base, 'plain')); fs.writeFileSync(path.join(base, 'plain', 'a.json'), '{"x":2}');
+  const ok = countOpens(() => sio.readCapped(path.join(base, 'plain', 'a.json'), 1000, base));
+  assert.strictEqual(ok.result, '{"x":2}'); assert.ok(ok.opens >= 1);
+  if (!junction(outside, path.join(base, 'linked'))) { skipped++; return; }
+  const r = countOpens(() => sio.readCapped(path.join(base, 'linked', 'a.json'), 1000, base));
+  assert.deepStrictEqual({ result: r.result, opens: r.opens, reads: r.reads }, { result: null, opens: 0, reads: 0 });
+});
+t('B6.7 status-line helper: the previous-usage file under a linked parent folder is refused with zero opens and zero reads; a normal one still reads', () => {
+  const h = require(helperPath);
+  const base = fs.mkdtempSync(path.join(tmp, 'home7-')); const outside = fs.mkdtempSync(path.join(tmp, 'out7-'));
+  const rec = JSON.stringify({ writtenAt: '2026-01-01T00:00:00.000Z', fiveHourPct: 5 });
+  fs.writeFileSync(path.join(outside, 'usage.json'), rec);
+  fs.mkdirSync(path.join(base, 'plain')); fs.writeFileSync(path.join(base, 'plain', 'usage.json'), rec);
+  const ok = countOpens(() => h.readPrevious(path.join(base, 'plain', 'usage.json'), base));
+  assert.ok(ok.result && ok.opens >= 1);
+  if (!junction(outside, path.join(base, 'linked'))) { skipped++; return; }
+  const r = countOpens(() => h.readPrevious(path.join(base, 'linked', 'usage.json'), base));
+  assert.deepStrictEqual({ result: r.result, opens: r.opens, reads: r.reads }, { result: null, opens: 0, reads: 0 });
+});
+
 (async () => {
   const failures = [];
   for (const [name, f] of tests) { try { await f(); n++; } catch (e) { failures.push(name); console.log('RED  ' + name + ' :: ' + String(e.message).split('\n')[0].slice(0, 200)); } }

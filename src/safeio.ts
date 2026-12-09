@@ -59,6 +59,8 @@ export interface Opened {
  */
 export function openChecked(file: string, base?: string): Opened | null {
   if (isRemotePath(file)) return null;
+  // Found in an independent review: check the parent chain BEFORE the open, so a linked path is never opened; the check after the open stays (it closes the race).
+  if (base !== undefined && linkBetween(base, file)) return null;
   let fd = -1;
   try {
     fd = fs.openSync(file, O_FLAGS);

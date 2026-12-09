@@ -183,6 +183,8 @@ function runThen(cmd, stdinText) {
 function readPrevious(file, base) {
   let fd = -1;
   try {
+    // Found in an independent review: check the parent chain BEFORE the open; the check after the open stays (it closes the race).
+    if (/^[\\/]{2}/.test(file) || (base && linkBetween(base, file))) return null;
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0) | (fs.constants.O_NOFOLLOW || 0));
     const st = fs.fstatSync(fd);
     if (!st.isFile() || st.size > MAX_PREV_BYTES) return null;
@@ -258,4 +260,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { buildRecord, contextOf, statusLine, writeAtomic, parseArgs, run, readBounded, linkBetween, DEFAULT_FILE };
+module.exports = { buildRecord, contextOf, statusLine, writeAtomic, parseArgs, run, readBounded, readPrevious, linkBetween, DEFAULT_FILE };

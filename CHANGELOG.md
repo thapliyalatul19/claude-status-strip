@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-- **File safety.** No read or write goes through a symbolic link or junction anywhere on the strip's own paths; a relocated projects folder is refused; the opened file is checked, not just its name; network-share paths, oversized files and a path with shell-sensitive characters in the setup snippet are refused; the status-line script stops reading its input at 1 MiB.
+- **File safety.** A linked parent folder is refused before the file is opened, not only after. No read or write goes through a symbolic link or junction anywhere on the strip's own paths; a relocated projects folder is refused; the opened file is checked, not just its name; network-share paths, oversized files and a path with shell-sensitive characters in the setup snippet are refused; the status-line script stops reading its input at 1 MiB.
 
 - **Context against the right window.** With Claude Code 2.1.336 or later the chip uses Claude Code's own percent (`80% of usable window`). Without it the chip says `~44% of full window` and the hover says compaction may happen earlier.
 - The hover now says where the window size came from (set by you, reported by Claude Code, inferred from the model id, unknown); an inferred size shows a `~`.
