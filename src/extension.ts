@@ -1,10 +1,11 @@
 import * as vscode from 'vscode';
 import { COMMANDS, Core, start } from './core';
 import { Host } from './stripView';
+import { ApiRegistry, StatusStripApi } from './api';
 
 let core: Core | null = null;
 
-export function activate(context: vscode.ExtensionContext): void {
+export function activate(context: vscode.ExtensionContext): StatusStripApi {
   const statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
   statusItem.name = 'Claude Status Strip';
   statusItem.command = 'claudeStatusStrip.menu';
@@ -48,8 +49,14 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   for (const id of COMMANDS) context.subscriptions.push(vscode.commands.registerCommand(id, () => core?.command(id)));
 
-  core = start(host, context, statusItem);
+  // Add-ons (other extensions) get chips, hover sections and menu items through this object; see docs/API.md.
+  const out = vscode.window.createOutputChannel('Claude Status Strip');
+  context.subscriptions.push(out);
+  const registry = new ApiRegistry((line) => out.appendLine(line));
+  context.subscriptions.push({ dispose: () => registry.dispose() });
+  core = start(host, context, statusItem, registry);
   context.subscriptions.push({ dispose: () => core?.dispose() });
+  return registry.api();
 }
 
 export function deactivate(): void {

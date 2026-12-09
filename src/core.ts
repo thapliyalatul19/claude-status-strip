@@ -5,14 +5,19 @@ import {
   Settled,
   USAGE_DIR,
   USAGE_FILE,
+  SOURCE_NAME,
   SETUP_TEXT,
   WAITING_TEXT,
   fmtCountdown,
   fmtPct,
   fmtResetClock,
+  feedPath,
+  newerReading,
+  readFeedFile,
   readUsageFile,
   settle
 } from './data';
+import { ApiRegistry, RefreshInfo } from './api';
 import { normStyle, nextStyle } from './gauges';
 import { barText, barTone } from './barText';
 import { SystemProcs, WindowResolver, windowChip } from './windowChat';
@@ -35,6 +40,7 @@ export const COMMANDS = [
   'claudeStatusStrip.cycleGaugeStyle'
 ];
 
+const NL = String.fromCharCode(10);
 const REPAINT_MS = 30 * 1000; // a repaint only re-reads the local file
 
 export interface Core {
@@ -45,7 +51,7 @@ export interface Core {
   command(id: string): void;
 }
 
-export function start(host: Host, context: vscode.ExtensionContext, statusItem: vscode.StatusBarItem): Core {
+export function start(host: Host, context: vscode.ExtensionContext, statusItem: vscode.StatusBarItem, registry: ApiRegistry = new ApiRegistry()): Core {
   const subs: vscode.Disposable[] = [];
   const strip = new StripViewProvider(host);
   const procs = new SystemProcs();
@@ -56,6 +62,10 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     return typeof v === 'number' && isFinite(v) && v > 0 ? v : 30;
   };
 
+  const feedFile = (): string => feedPath(cfg<string>('usageFeedFile', ''));
+  /** Both usage files are read; the one written later is shown. */
+  const readBest = () => newerReading(readUsageFile(), readFeedFile(feedFile()));
+
   // The 5h readings behind the pace warning, kept in the extension's own state across reloads.
   const SERIES_KEY = 'fiveHourSeries';
   let series = savedPoints(context.globalState.get(SERIES_KEY));
@@ -63,7 +73,8 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
 
   function refresh(): void {
     const now = Date.now();
-    const reading = readUsageFile();
+    registry.setBusy(true);
+    const reading = readBest();
     const s: Settled = settle(reading, staleAfterMinutes(), now);
     // Rate series for the 5h hover: one point per distinct reading.
     if (reading && s.fiveHour.state === 'ok' && s.fiveHour.pct !== null) {
@@ -78,7 +89,8 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     const chip = cfg<boolean>('contextChipEnabled', true)
       ? windowChip({ hostPid: process.pid, procs, resolver, matchWindow: cfg<boolean>('contextMatchWindow', true), folders: (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath), override: typeof override === 'number' ? override : 0, showUsed: cfg<boolean>('contextShowUsed', false) })
       : null;
-    paintStatusBar(s, chip ? chip.bar : null, chip ? chip.level : null);
+    const addons = registry.renderChips(now);
+    paintStatusBar(s, chip ? chip.bar : null, chip ? chip.level : null, registry.renderSections());
 
     const state: StripState = {
       fiveHour: s.fiveHour,
@@ -90,13 +102,25 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       five: s.fiveHour.state === 'ok' ? fiveHourCard(s.fiveHour.pct, s.fiveHour.resetsAt, ratePerHour(sinceWindowStart(series, s.fiveHour.resetsAt), now), now) : null,
       context: chip ? { text: chip.text, tooltip: chip.tooltip, level: chip.level } : null,
       missing: s.missing,
-      freshTitle: s.missing ? NO_READING : freshCard(s.writtenAt, s.stale, now),
-      gaugeStyle: normStyle(cfg<string>('gaugeStyle', 'text'))
+      freshTitle: s.missing ? NO_READING : freshCard(s.writtenAt, s.stale, now, s.source === 'external' ? 'the usage feed file' : undefined),
+      gaugeStyle: normStyle(cfg<string>('gaugeStyle', 'text')),
+      addons
     };
     strip.update(state);
+    const info: RefreshInfo = {
+      five: { pct: s.fiveHour.pct, resetsAt: s.fiveHour.resetsAt, state: s.fiveHour.state },
+      week: { pct: s.weekly.pct, resetsAt: s.weekly.resetsAt, state: s.weekly.state },
+      context: chip ? { text: chip.text, level: chip.level } : null,
+      source: s.source,
+      writtenAt: s.writtenAt,
+      stale: s.stale,
+      missing: s.missing
+    };
+    registry.fireRefresh(info);
+    registry.setBusy(false);
   }
 
-  function paintStatusBar(s: Settled, ctxText: string | null, chipLevel: 'ok' | 'warn' | 'over' | null): void {
+  function paintStatusBar(s: Settled, ctxText: string | null, chipLevel: 'ok' | 'warn' | 'over' | null, sections: string[]): void {
     if (!cfg<boolean>('statusBarEnabled', true)) {
       statusItem.hide();
       return;
@@ -118,8 +142,9 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       md.appendMarkdown(
         `| window | used | resets |\n|---|---|---|\n` + row('5-hour', s.fiveHour) + row('weekly (all models)', s.weekly) + '\n'
       );
-      md.appendMarkdown(`_Claude Code status line, written ${new Date(s.writtenAt).toLocaleTimeString()}${s.stale ? ' — **STALE**' : ''}_\n\n`);
+      md.appendMarkdown(`_${SOURCE_NAME[s.source ?? 'statusline']}, written ${new Date(s.writtenAt).toLocaleTimeString()}${s.stale ? ' — **STALE**' : ''}_\n\n`);
     }
+    for (const text of sections) md.appendMarkdown('---' + NL + NL + text + NL + NL);
     md.appendMarkdown('$(gear) click for menu');
     statusItem.tooltip = md;
     statusItem.show();
@@ -159,18 +184,23 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   }
 
   async function menu(): Promise<void> {
-    const items: (vscode.QuickPickItem & { cmd: string })[] = [
+    const items: (vscode.QuickPickItem & { cmd?: string; run?: () => void })[] = [
       { label: '$(gear) Set up status line', cmd: 'claudeStatusStrip.setupStatusLine' },
       { label: '$(layout) Show strip below the chat', cmd: 'claudeStatusStrip.openStripBelow' },
       { label: '$(layout) Show strip above the chat', cmd: 'claudeStatusStrip.openStripAbove' },
       { label: '$(symbol-color) Cycle gauge style', cmd: 'claudeStatusStrip.cycleGaugeStyle' },
       { label: '$(globe) Open claude.ai usage page', cmd: 'claudeStatusStrip.openUsagePage' }
     ];
-    const s = settle(readUsageFile(), staleAfterMinutes(), Date.now());
+    for (const group of registry.menuGroups()) {
+      items.push({ label: '', kind: vscode.QuickPickItemKind.Separator });
+      for (const it of group) items.push({ label: it.label, detail: it.detail, run: () => registry.runItem(it) });
+    }
+    const s = settle(readBest(), staleAfterMinutes(), Date.now());
     const sel = await vscode.window.showQuickPick(items, {
       title: s.missing ? `Claude Status Strip — ${SETUP_TEXT}` : `Claude — 5h ${fmtPct(s.fiveHour.pct)} · wk ${fmtPct(s.weekly.pct)}${s.stale ? ' · STALE' : ''}`
     });
-    if (sel) await vscode.commands.executeCommand(sel.cmd);
+    if (sel?.run) sel.run();
+    else if (sel?.cmd) await vscode.commands.executeCommand(sel.cmd);
   }
 
   async function command(id: string): Promise<void> {
@@ -192,29 +222,34 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
 
   function onMessage(m: any): void {
     if (m && m.cmd === 'menu') void menu();
+    else if (m && m.cmd === 'addon') registry.clickChip(m.id);
   }
 
-  // Watch the usage file's folder: a write means re-read and repaint.
+  // Watch the folder of each usage file (the status-line file and the feed file): a write to either means re-read and repaint.
   let t: NodeJS.Timeout | undefined;
-  let watcher: fs.FSWatcher | undefined;
+  const watchers = new Map<string, fs.FSWatcher>();
   function watchUsage(): void {
-    if (watcher || !fs.existsSync(USAGE_DIR)) return;
-    try {
-      watcher = fs.watch(USAGE_DIR, (_e, f) => {
-        if (f !== path.basename(USAGE_FILE)) return;
-        if (t) clearTimeout(t);
-        t = setTimeout(refresh, 300);
-      });
-    } catch {
-      /* best-effort; the repaint tick still runs */
+    const dirs = [USAGE_DIR, path.dirname(feedFile())];
+    for (const dir of dirs) {
+      if (watchers.has(dir) || !fs.existsSync(dir)) continue;
+      try {
+        watchers.set(dir, fs.watch(dir, (_e, f) => {
+          // The names are read each time, so a changed setting needs no new watcher in the same folder.
+          if (!f || (String(f) !== path.basename(USAGE_FILE) && String(f) !== path.basename(feedFile()))) return;
+          if (t) clearTimeout(t);
+          t = setTimeout(refresh, 300);
+        }));
+      } catch {
+        /* best-effort; the repaint tick still runs */
+      }
     }
   }
-  subs.push({ dispose: () => { if (t) clearTimeout(t); watcher?.close(); watcher = undefined; } });
+  subs.push({ dispose: () => { if (t) clearTimeout(t); for (const w of watchers.values()) w.close(); watchers.clear(); } });
   watchUsage();
 
   subs.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('claudeStatusStrip')) refresh();
+      if (e.affectsConfiguration('claudeStatusStrip')) { watchUsage(); refresh(); }
     })
   );
   // The Context chip follows the chat tab in front.
@@ -223,6 +258,8 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   const tick = setInterval(() => { watchUsage(); refresh(); }, REPAINT_MS);
   subs.push({ dispose: () => clearInterval(tick) });
 
+  registry.bind({ refresh });
+  subs.push({ dispose: () => registry.bind(null) });
   strip.adoptAll();
   refresh();
 

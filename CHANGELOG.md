@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- Other extensions can add chips, hover sections and menu items through a public API (docs/API.md).
+- Another tool can feed usage numbers through a file (`claudeStatusStrip.usageFeedFile`). The strip shows whichever reading is newer, with no network call.
+
 ## 0.4.1
 
 - The context chip hover lists the shown chat's recent sub-agents.

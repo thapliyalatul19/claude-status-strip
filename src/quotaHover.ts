@@ -97,12 +97,12 @@ export function fiveHourCard(pct: number | null, resetsAt: string | null, rate: 
 }
 
 /** Hover for the "updated" dot: when the reading was written, where it came from, and whether it is stale. */
-export function freshCard(writtenAt: string, stale: boolean, now: number): string {
+export function freshCard(writtenAt: string, stale: boolean, now: number, sourceName: string = 'the Claude Code status line'): string {
   const t = Date.parse(writtenAt);
   if (isNaN(t)) return NO_READING;
   const ago = Math.max(0, (now - t) / 60000);
   return [
-    `Last reading: ${clock(t)} (${mins(ago)} ago), from the Claude Code status line.`,
+    `Last reading: ${clock(t)} (${mins(ago)} ago), from ${sourceName}.`,
     stale
       ? `Status: STALE. The reading is from ${clock(t)}; waiting for a new reply. The status line updates only while a terminal Claude Code session is replying, so send a message there.`
       : 'Status: fresh.'

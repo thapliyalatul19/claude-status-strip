@@ -44,6 +44,19 @@ export function fitLevel(apply: (level: number) => void, fits: () => boolean): n
   return LAST;
 }
 
+/**
+ * After level 8 still does not fit: hide add-on chips one at a time, lowest priority first (the chips are listed highest
+ * priority first, so the hidden ones are the last `hidden` of the list). Returns how many are hidden; `apply(hidden)` draws.
+ */
+export function fitAddons(count: number, apply: (hidden: number) => void, fits: () => boolean): number {
+  for (let hidden = 0; hidden < count; hidden++) {
+    apply(hidden);
+    if (fits()) return hidden;
+  }
+  apply(count);
+  return count;
+}
+
 /** The same functions as source for the webview script. */
 export const FIT_JS = `const LAST = ${LAST};\n` +
-  [contextText, resetText, ageText, waitText, fitLevel].map((f) => f.toString()).join('\n') + '\n';
+  [contextText, resetText, ageText, waitText, fitLevel, fitAddons].map((f) => f.toString()).join('\n') + '\n';

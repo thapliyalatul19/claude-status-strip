@@ -12,8 +12,20 @@ import { readCapped } from './safeio';
 
 export const USAGE_DIR = path.join(os.homedir(), '.claude-status-strip');
 export const USAGE_FILE = path.join(USAGE_DIR, 'usage.json');
+/** The file another tool may write (docs/API.md). */
+export const FEED_FILE = path.join(USAGE_DIR, 'external-usage.json');
 
-export type Source = 'statusline';
+export type Source = 'statusline' | 'external';
+
+/** How the hover names each source. */
+export const SOURCE_NAME: Record<Source, string> = { statusline: 'Claude Code status line', external: 'usage feed file' };
+
+/** The feed file's path: the setting when it is set (a leading ~ is the home folder), else the default. */
+export function feedPath(setting: unknown): string {
+  if (typeof setting !== 'string' || !setting.trim()) return FEED_FILE;
+  const s = setting.trim();
+  return s === '~' || /^~[\/]/.test(s) ? path.join(os.homedir(), s.slice(1)) : s;
+}
 
 export interface Reading {
   fiveHourPct: number | null;
@@ -76,15 +88,16 @@ export function parseContext(raw: any): ContextInput | null {
   return c.transcriptPath || c.modelId || c.windowSize !== null ? c : null;
 }
 
-export function parseReading(raw: any): Reading | null {
+export function parseReading(raw: any, source: Source = 'statusline'): Reading | null {
   if (!raw || typeof raw !== 'object' || typeof raw.writtenAt !== 'string') return null;
   return {
     fiveHourPct: numOrNull(raw.fiveHourPct),
     fiveHourResetsAt: isoOrNull(raw.fiveHourResetsAt),
     weeklyPct: numOrNull(raw.weeklyPct),
     weeklyResetsAt: isoOrNull(raw.weeklyResetsAt),
-    context: parseContext(raw.context),
-    source: 'statusline',
+    // The feed's context block is ignored: the Context chip reads the chats.
+    context: source === 'statusline' ? parseContext(raw.context) : null,
+    source,
     writtenAt: raw.writtenAt
   };
 }
@@ -97,6 +110,24 @@ export function readUsageFile(file: string = USAGE_FILE): Reading | null {
   } catch {
     return null;
   }
+}
+
+/** Read the usage feed file another tool wrote. Null when it is missing, too big, corrupt or not a usage record. */
+export function readFeedFile(file: string = FEED_FILE): Reading | null {
+  try {
+    const text = readCapped(file, MAX_USAGE_FILE_BYTES);
+    return text === null ? null : parseReading(JSON.parse(text), 'external');
+  } catch {
+    return null;
+  }
+}
+
+/** Of two readings, the one written later. A reading whose time cannot be read loses; a tie keeps the status line. */
+export function newerReading(statusLine: Reading | null, feed: Reading | null): Reading | null {
+  if (!feed) return statusLine;
+  if (!statusLine) return feed;
+  const t = (r: Reading): number => { const v = Date.parse(r.writtenAt); return isNaN(v) ? -Infinity : v; };
+  return t(feed) > t(statusLine) ? feed : statusLine;
 }
 
 function view(pct: number | null, resetsAt: string | null, now: number): WindowView {

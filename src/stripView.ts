@@ -3,6 +3,7 @@ import { sharedGuard } from './shrinkGuard';
 import { GAUGE_CSS, GAUGE_JS } from './gauges';
 import { FIT_JS } from './fit';
 import { resetClock } from './resetClock';
+import type { AddonChipState } from './api';
 
 /** The views and panel the strip is drawn into. */
 export interface Host {
@@ -24,7 +25,7 @@ export interface StripState {
   weekly: WindowState;
   /** ISO time the reading was written; '' when there is none */
   writtenAt: string;
-  source: 'statusline' | null;
+  source: 'statusline' | 'external' | null;
   stale: boolean;
   /** claudeStatusStrip.staleAfterMinutes */
   staleMin: number;
@@ -37,6 +38,8 @@ export interface StripState {
   context?: { text: string; tooltip: string; level: 'ok' | 'warn' | 'over' } | null;
   /** gauge style: text (default) | bars | rings (gauges.ts) */
   gaugeStyle?: string;
+  /** chips added by other extensions (api.ts), highest priority first */
+  addons?: AddonChipState[];
 }
 
 /**
@@ -220,6 +223,14 @@ export class StripViewProvider {
   .spacer { flex: 1; }
   /* Side bar view: the wrapper does not exist for layout, so the chips wrap as before. */
   #chips { display: contents; }
+  #addons { display: contents; }
+  .addon.ok { color: var(--vscode-charts-green, #4ade80); }
+  .addon.warn { color: var(--vscode-charts-yellow); }
+  .addon.error { color: var(--vscode-charts-red); }
+  body.vscode-light .addon.warn { color: color-mix(in srgb, var(--vscode-charts-yellow) 60%, var(--vscode-foreground)); }
+  body.vscode-light .addon.error { color: color-mix(in srgb, var(--vscode-charts-red) 85%, var(--vscode-foreground)); }
+  button.addon { cursor: pointer; border: none; background: transparent; font-size: 12px; font-family: inherit; padding: 2px 6px; border-radius: 4px; }
+  button.addon:hover { background: var(--vscode-toolbar-hoverBackground); }
 ${GAUGE_CSS}
   /* Side bar view: everything wraps. Each gauge is its own item of the row, and a chip wider than the bar breaks. */
   body:not(.pane) #gauges { display: contents; }
@@ -249,6 +260,7 @@ ${GAUGE_CSS}
   <span class="chip div" id="cx" style="display:none"><span class="lbl">Context</span><span class="pct" id="pcx"></span></span>
   <span class="chip div waiting" id="wait" style="display:none"></span>
   <span class="chip div" id="fresh"><span class="dot" id="dot">●</span><span id="age">…</span></span>
+  <span id="addons"></span>
  </div>
   <span class="spacer"></span>
   <button class="btn" id="gear" title="Full menu">Menu</button>
@@ -305,9 +317,29 @@ ${GAUGE_CSS}
     const chips = $('chips');
     // Side bar: always the full text. Pane: the first level whose chips fit on the one line.
     if (!PANE || !chips.clientWidth) { paint(0); return; }
-    fitLevel(paint, () => chips.scrollWidth <= chips.clientWidth);
+    const fits = () => chips.scrollWidth <= chips.clientWidth;
+    const lvl = fitLevel(paint, fits);
+    // Still too wide at the tightest level: hide add-on chips, lowest priority first. Menu is outside this box and stays.
+    if (lvl === LAST && !fits()) fitAddons(shownAddons(LAST).length, (hidden) => paintAddons(LAST, hidden), fits);
+  }
+  // Chips added by other extensions: plain text only (textContent), one button when the add-on handles clicks.
+  function shownAddons(level) { return (st.addons || []).filter((a) => a.views[level]); }
+  function paintAddons(level, hidden) {
+    const box = $('addons');
+    box.textContent = '';
+    const list = shownAddons(level);
+    for (const a of list.slice(0, list.length - hidden)) {
+      const v = a.views[level];
+      const el = document.createElement(a.clickable ? 'button' : 'span');
+      el.className = 'chip div addon' + (v.severity ? ' ' + v.severity : '');
+      el.textContent = v.text;
+      if (v.tooltip) el.title = v.tooltip;
+      if (a.clickable) el.addEventListener('click', () => vscode.postMessage({ cmd: 'addon', id: a.id }));
+      box.appendChild(el);
+    }
   }
   function paint(level) {
+    paintAddons(level, 0);
     document.body.classList.toggle('tight', level >= LAST);
     const f = st.fiveHour, w = st.weekly;
     const p5 = f.state === 'ok' ? f.pct : null, pw = w.state === 'ok' ? w.pct : null;

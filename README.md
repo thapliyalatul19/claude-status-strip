@@ -110,6 +110,13 @@ Set up the status line, move the strip above or below the chat, change the gauge
 
 ![The quick menu](images/menu.png)
 
+## Another tool can feed the strip
+
+Another extension can add its own chip, hover section or menu items to the strip. The API is in [docs/API.md](docs/API.md).
+Another tool can also write usage numbers to `~/.claude-status-strip/external-usage.json` (or the file named in
+`claudeStatusStrip.usageFeedFile`). The strip reads that file and the status-line file and shows the newer reading.
+The strip makes no network call for either file.
+
 ## Privacy
 
 - Runs on your computer, with **no network requests and no access to your Claude login token**.

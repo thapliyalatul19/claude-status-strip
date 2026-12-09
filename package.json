@@ -2,7 +2,7 @@
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
 	"description": "Claude Code usage limits, reset countdowns and remaining context in VS Code. Unofficial, not affiliated with Anthropic.",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
@@ -126,6 +126,11 @@
 					"type": "boolean",
 					"default": false,
 					"description": "The Context chip shows the share of the window used (for example '14% used, 142K') instead of the share left (for example '86% left, 858K')."
+				},
+				"claudeStatusStrip.usageFeedFile": {
+					"type": "string",
+					"default": "",
+					"description": "Path of a usage feed file that another tool writes (same fields as the status-line file, see docs/API.md). Empty = ~/.claude-status-strip/external-usage.json. The strip reads both files and shows the one written later. It makes no network call for either."
 				},
 				"claudeStatusStrip.staleAfterMinutes": {
 					"type": "number",
