@@ -11,6 +11,8 @@ It shows how much of your Claude usage windows you have used, in a thin strip ne
 - 5-hour usage and weekly usage, as a percent **used**,
 - a countdown to each reset,
 - a warning mark when, at your recent pace, you would hit the 5-hour limit before it resets (in the text, bars and rings styles),
+- the usage numbers come first in the status bar, then the Context chip (`5h 23% (resets 3h 0m) · WK 14% (resets 4d 0h) · Opus 86% left, 860K`),
+- **colours**: in the text style a number is amber from 85% used, orange from 90% and red from 95%. In the bars and rings styles the colour is pace: green while used is at or under the share of the window that has passed, amber up to 10 points over, red beyond (so 61% used of the week is red when only 40% of the week has passed). The status-bar item turns amber at 85% used or when the reading is stale, red at 90% used, and follows the chip (amber under 25% left, red under 10%),
 - a **Context** chip: how full the active Claude Code session's context window is (new in 0.4.0),
 - "waiting for a terminal Claude Code reply" instead of an old number once a window has reset.
 

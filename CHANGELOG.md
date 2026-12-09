@@ -2,6 +2,7 @@
 
 ## 0.4.0
 
+- **Status-bar colour.** The status-bar item follows the chip (neutral above 25% left, amber under 25%, red under 10%) and the usage numbers; it is no longer amber just because no usage reading exists yet while a chip is shown. Usage numbers come first, then the chip.
 - **Context chip for this window's chat.** The chip shows the context left in the Claude chat of the VS Code window it sits in, for that chat's own model (`<Model> 86% left, 858K`), follows `/model`, goes amber under 25% left and red under 10%, and is hidden when the window has no chat. Chats of other windows are never shown; if the system cannot say which window a chat belongs to, the chip says `window unknown`. New setting `claudeStatusStrip.contextShowUsed`.
 - **Window matching starts nothing in steady state.** The system is asked which window a chat belongs to once per chat (when it appears, at most every 20 s, 3 tries), not on a timer. New setting `claudeStatusStrip.contextMatchWindow`: off starts nothing and shows the newest chat in the workspace folder.
 - **File safety.** A linked parent folder is refused before the file is opened, not only after. No read or write goes through a symbolic link or junction anywhere on the strip's own paths; a relocated projects folder is refused; the opened file is checked, not just its name; network-share paths, oversized files and a path with shell-sensitive characters in the setup snippet are refused; the status-line script stops reading its input at 1 MiB.
