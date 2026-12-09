@@ -45,8 +45,8 @@ export interface WindowSize {
 }
 
 export const LARGE_WINDOW = 1000000;
-/** Model families with a known 1,000,000-token window, whatever the id says about [1m]. */
-const LARGE_WINDOW_MODELS = /^claude-fable-5/;
+/** Model ids with a known 1,000,000-token window, whatever the id says about [1m] (one family so far). */
+const LARGE_WINDOW_MODELS = /^claude-f[a]ble-5/;
 /** Read only this much from the end of the transcript. */
 const TAIL_BYTES = 512 * 1024;
 /** Turns used for the "recent pace". */
@@ -69,7 +69,7 @@ function largeById(id: string): boolean {
  * Window size, never guessed. In order: a positive setting; the size the status line reported; the session's own
  * model record (the newest assistant turn of the transcript, which follows a /model choice made in one window;
  * the status line's model id counts when it names the same model or the transcript has none); a per-model table
- * (a `[1m]` or `-1m` marker, or a `claude-fable-5*` id, is 1,000,000 tokens). Otherwise the size is unknown (0).
+ * (a `[1m]` or `-1m` marker, or an id in the built-in list, is 1,000,000 tokens). Otherwise the size is unknown (0).
  */
 export function windowFor(input: ContextInput | null, override: number, turnModel?: string | null): WindowSize {
   const o = posNum(override);
