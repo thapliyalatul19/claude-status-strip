@@ -21,8 +21,8 @@ t('window size: setting beats the status line, which beats the model id', () => 
   assert.deepStrictEqual(ctx.windowFor(input, 0), { size: 1000000, source: 'statusline' });
   assert.deepStrictEqual(ctx.windowFor(input, 500000), { size: 500000, source: 'setting' });
   assert.deepStrictEqual(ctx.windowFor({ ...input, windowSize: null, modelId: 'claude-opus-5-5[1m]' }, 0), { size: 1000000, source: 'model' });
-  assert.deepStrictEqual(ctx.windowFor({ ...input, windowSize: null }, 0), { size: 200000, source: 'model' });
-  assert.deepStrictEqual(ctx.windowFor(null, 0), { size: 200000, source: 'unknown' });
+  assert.deepStrictEqual(ctx.windowFor({ ...input, windowSize: null }, 0), { size: 0, source: 'unknown' }); // STRIP10: no 200,000 guess
+  assert.deepStrictEqual(ctx.windowFor(null, 0), { size: 0, source: 'unknown' });
 });
 
 t('tokens = input + cache read + cache creation of the NEWEST assistant turn', () => {
@@ -56,7 +56,7 @@ t('RED arm: the same tokens against a hard-coded 258,000 window read 169% - the 
 });
 
 t('above 100% is never clamped: it says the window size is unknown or wrong', () => {
-  const chip = ctx.buildChip({ transcriptPath: 'x', modelId: 'claude-x', windowSize: null, usedPct: null }, turns(436854), 0);
+  const chip = ctx.buildChip({ transcriptPath: 'x', modelId: 'claude-x', windowSize: 200000, usedPct: null }, turns(436854), 0);
   assert.strictEqual(chip.over, true);
   assert.strictEqual(chip.level, 'over');
   assert.ok(chip.pct > 100);
@@ -199,12 +199,12 @@ t('item 2: where the window size came from, and a "~" on an inferred one', () =>
   const mk = (extra, ov) => ctx.buildChip({ transcriptPath: 'x', modelId: 'claude-opus-5-5', windowSize: null, usedPct: null, ...extra }, t3, ov || 0);
   assert.match(mk({ windowSize: 200000 }).tooltip, /reported by Claude Code/);
   assert.match(mk({}, 200000).tooltip, /set by you/);
-  const inf = mk({});
-  assert.match(inf.tooltip, /inferred from the model id \(claude-opus-5-5\), so it is an estimate/);
-  assert.match(inf.text, /\/ ~200K/);
+  const inf = mk({ modelId: 'claude-opus-5-5[1m]' });
+  assert.match(inf.tooltip, /inferred from the model \(claude-opus-5-5\[1m\]\), so it is an estimate/);
+  assert.match(inf.text, /\/ ~1M/);
   const unk = mk({ modelId: null });
   assert.strictEqual(unk.sizeSource, 'unknown');
-  assert.match(unk.tooltip, /unknown \(no size reported/);
+  assert.match(unk.tooltip, /The window size is unknown: Claude Code did not report one/);
   assert.doesNotMatch(mk({ windowSize: 200000 }).text, /~200K/);
 });
 
@@ -213,7 +213,7 @@ t('item 3: the message count is called headroom, and hidden when the size is inf
   const sure = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: 200000, usedPct: null }, t3, 0);
   assert.match(sure.text, / · ~10 msgs headroom$/);
   assert.doesNotMatch(sure.text, /left/);
-  const inferred = ctx.buildChip({ transcriptPath: 'x', modelId: 'm', windowSize: null, usedPct: null }, t3, 0);
+  const inferred = ctx.buildChip({ transcriptPath: 'x', modelId: 'claude-opus-5-5[1m]', windowSize: null, usedPct: null }, t3, 0);
   assert.strictEqual(inferred.messagesLeft, null);
   assert.doesNotMatch(inferred.text, /headroom/);
   assert.match(inferred.tooltip, /hidden: the window size is only inferred/);

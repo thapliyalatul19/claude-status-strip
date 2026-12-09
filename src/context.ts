@@ -39,12 +39,14 @@ export interface ContextInput {
 export type WindowSource = 'setting' | 'statusline' | 'model' | 'unknown';
 
 export interface WindowSize {
+  /** 0 when the source is 'unknown': nothing proves a size, so none is guessed */
   size: number;
   source: WindowSource;
 }
 
-export const DEFAULT_WINDOW = 200000;
 export const LARGE_WINDOW = 1000000;
+/** Model families with a known 1,000,000-token window, whatever the id says about [1m]. */
+const LARGE_WINDOW_MODELS = /^claude-fable-5/;
 /** Read only this much from the end of the transcript. */
 const TAIL_BYTES = 512 * 1024;
 /** Turns used for the "recent pace". */
@@ -55,17 +57,32 @@ function posNum(v: unknown): number | null {
   return typeof v === 'number' && isFinite(v) && v > 0 ? v : null;
 }
 
+function base(id: string): string {
+  return id.toLowerCase().replace(/\[1m\]|[-_]1m\b/g, '').trim();
+}
+
+function largeById(id: string): boolean {
+  return /\[1m\]|[-_]1m\b/.test(id.toLowerCase()) || LARGE_WINDOW_MODELS.test(base(id));
+}
+
 /**
- * Window size. A positive setting wins; then the size the status line reported; then the model id
- * (an id with a `[1m]` or `-1m` marker is a 1,000,000-token window, anything else 200,000).
+ * Window size, never guessed. In order: a positive setting; the size the status line reported; the session's own
+ * model record (the newest assistant turn of the transcript, which follows a /model choice made in one window;
+ * the status line's model id counts when it names the same model or the transcript has none); a per-model table
+ * (a `[1m]` or `-1m` marker, or a `claude-fable-5*` id, is 1,000,000 tokens). Otherwise the size is unknown (0).
  */
-export function windowFor(input: ContextInput | null, override: number): WindowSize {
+export function windowFor(input: ContextInput | null, override: number, turnModel?: string | null): WindowSize {
   const o = posNum(override);
   if (o !== null) return { size: Math.round(o), source: 'setting' };
   const fromInput = posNum(input?.windowSize);
   if (fromInput !== null) return { size: Math.round(fromInput), source: 'statusline' };
-  const id = (input?.modelId || '').toLowerCase();
-  return { size: /\[1m\]|[-_]1m\b/.test(id) ? LARGE_WINDOW : DEFAULT_WINDOW, source: id ? 'model' : 'unknown' };
+  const ran = (turnModel || '').trim();
+  const said = (input?.modelId || '').trim();
+  if (ran && largeById(ran)) return { size: LARGE_WINDOW, source: 'model' };
+  // The status line's id counts for the model that ran only when it names that model (an alias such as `opus` matches `claude-opus-5-5`).
+  const same = !ran || (!!base(said) && (base(ran).includes(base(said)) || base(said).includes(base(ran))));
+  if (said && same && largeById(said)) return { size: LARGE_WINDOW, source: 'model' };
+  return { size: 0, source: 'unknown' };
 }
 
 /** True when Claude Code's version is at least 2.1.336, where used_percentage became "of the auto-compact window". */
@@ -89,6 +106,8 @@ export function sessionLine(input: ContextInput | null): string {
 export interface TurnUsage {
   /** input + cache read + cache creation of one assistant turn */
   tokens: number;
+  /** the model that answered this turn, from the transcript record (absent when the record has none) */
+  model?: string;
 }
 
 /** Tokens of every assistant turn in a transcript text, oldest first. Sub-agent turns and empty turns are skipped. */
@@ -103,7 +122,8 @@ export function parseTurns(text: string): TurnUsage[] {
     if (!u || typeof u !== 'object') continue;
     const n = (v: unknown): number => (typeof v === 'number' && isFinite(v) && v > 0 ? v : 0);
     const tokens = n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens);
-    if (tokens > 0) out.push({ tokens });
+    const model = typeof o.message.model === 'string' && o.message.model && !o.message.model.startsWith('<') ? o.message.model.slice(0, 120) : undefined;
+    if (tokens > 0) out.push(model ? { tokens, model } : { tokens });
   }
   return out;
 }
@@ -170,6 +190,8 @@ export interface ChipView {
   pct: number;
   /** true above 100 in the estimate: the window size is probably wrong, so no percent is drawn */
   over: boolean;
+  /** true when no window size is proven (or the tokens exceed the inferred one): tokens only, no percent */
+  sizeUnknown: boolean;
   /** "about N more messages of headroom at the recent pace", or null (hidden when the size is inferred or the readings are few) */
   messagesLeft: number | null;
   level: 'ok' | 'warn' | 'over';
@@ -186,23 +208,40 @@ export function fmtTokens(n: number): string {
 
 const WHAT_TO_DO = 'At 80% or more: write a checkpoint of where you are, then run /compact or start a new chat.';
 
-function windowSourceText(source: WindowSource, input: ContextInput | null): string {
+function windowSourceText(source: WindowSource, input: ContextInput | null, model?: string): string {
   switch (source) {
     case 'setting': return 'set by you (claudeStatusStrip.contextWindowOverride)';
     case 'statusline': return 'reported by Claude Code (context_window.context_window_size)';
-    case 'model': return `inferred from the model id (${input?.modelId || 'unknown'}), so it is an estimate`;
-    default: return 'unknown (no size reported and no model id), so 200,000 is assumed and the value is an estimate';
+    case 'model': return `inferred from the model (${model || input?.modelId || 'unknown'}), so it is an estimate`;
+    default: return 'unknown (no size reported, and nothing proves one for this model), so no percent is shown';
   }
 }
 
 /** Build the chip, or null when there is no turn to measure. */
 export function buildChip(input: ContextInput | null, turns: TurnUsage[], override: number): ChipView | null {
   if (!turns.length) return null;
-  const win = windowFor(input, override);
+  const turnModel = turns.length ? turns[turns.length - 1].model : undefined;
+  const win = windowFor(input, override, turnModel);
   const sure = win.source === 'setting' || win.source === 'statusline';
   // Claude Code's own percent is used when it is there and means "of the compaction threshold" (2.1.336 and later).
   const reported = input?.usedPct != null && reportsCompactionPct(input.claudeVersion) && win.source !== 'setting';
   const tokens = reported && input?.totalInputTokens ? input.totalInputTokens : turns[turns.length - 1].tokens;
+  // No proven window size, or more tokens than the inferred one holds: say the tokens and that the size is unknown. Never a guessed percent.
+  if (!reported && (win.source === 'unknown' || (!sure && (tokens / win.size) * 100 > 100))) {
+    const t = tokens.toLocaleString('en-US');
+    return {
+      tokens, size: win.size, sizeSource: win.source, basis: 'estimate', pct: 0, over: false, sizeUnknown: true, messagesLeft: null, level: 'ok',
+      text: `${fmtTokens(tokens)} · window size unknown`,
+      tooltip: [
+        `Context: ${t} tokens in the newest reply of the active session.`,
+        win.size <= 0
+          ? 'The window size is unknown: Claude Code did not report one and nothing proves one for this model, so no percent is shown. Set claudeStatusStrip.contextWindowOverride to your real window size.'
+          : `The window size is unknown: ${t} tokens is more than the ${win.size.toLocaleString('en-US')} tokens inferred for this model, so no percent is shown. Set claudeStatusStrip.contextWindowOverride to your real window size.`,
+        sessionLine(input),
+        WHAT_TO_DO
+      ].join('\n')
+    };
+  }
   const { pace, n } = paceReadings(turns);
   const enough = pace !== null && n >= MIN_GROWTH_READINGS;
   let pct: number;
@@ -232,7 +271,7 @@ export function buildChip(input: ContextInput | null, turns: TurnUsage[], overri
       : over
         ? '>100%: the window size is unknown or wrong. Set claudeStatusStrip.contextWindowOverride to your real window size.'
         : `~${Math.round(pct)}% is a full-window estimate: tokens against a ${win.size.toLocaleString('en-US')}-token window. Compaction may happen earlier than this, so the real room left can be smaller.`,
-    `Full window size${reported ? ' (not used for the percent above)' : ''}: ${win.size.toLocaleString('en-US')} tokens, ${windowSourceText(win.source, input)}.`,
+    `Full window size${reported ? ' (not used for the percent above)' : ''}: ${win.size.toLocaleString('en-US')} tokens, ${windowSourceText(win.source, input, turnModel)}.`,
     sessionLine(input),
     messagesLeft !== null
       ? `Headroom: about ${messagesLeft} more messages at recent growth (${Math.round(pace as number).toLocaleString('en-US')} tokens per message). An estimate only: message sizes vary, and it is not a countdown to compaction.`
@@ -241,5 +280,5 @@ export function buildChip(input: ContextInput | null, turns: TurnUsage[], overri
         : 'Headroom (messages) is hidden until there are at least ' + MIN_GROWTH_READINGS + ' growth readings.',
     WHAT_TO_DO
   ];
-  return { tokens, size: win.size, sizeSource: win.source, basis: reported ? 'reported' : 'estimate', pct, over, messagesLeft, level, text, tooltip: lines.join('\n') };
+  return { tokens, size: win.size, sizeSource: win.source, basis: reported ? 'reported' : 'estimate', pct, over, sizeUnknown: false, messagesLeft, level, text, tooltip: lines.join('\n') };
 }

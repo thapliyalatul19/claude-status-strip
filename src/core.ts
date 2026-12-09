@@ -14,7 +14,7 @@ import {
   settle
 } from './data';
 import { normStyle, nextStyle } from './gauges';
-import { buildChip, readTurns } from './context';
+import { buildChip, fmtTokens, readTurns } from './context';
 import { NO_READING, fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
@@ -73,7 +73,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     }
     const override = cfg<number>('contextWindowOverride', 0);
     const chip = cfg<boolean>('contextChipEnabled', true) ? buildChip(s.context, readTurns(s.context?.transcriptPath ?? null), typeof override === 'number' ? override : 0) : null;
-    paintStatusBar(s, chip?.level === 'ok' ? `ctx ${Math.round(chip.pct)}%` : chip ? `ctx ${chip.over ? '>100%' : Math.round(chip.pct) + '%'} !` : null);
+    paintStatusBar(s, chip?.sizeUnknown ? `ctx ${fmtTokens(chip.tokens)}` : chip?.level === 'ok' ? `ctx ${Math.round(chip.pct)}%` : chip ? `ctx ${chip.over ? '>100%' : Math.round(chip.pct) + '%'} !` : null);
 
     const state: StripState = {
       fiveHour: s.fiveHour,
