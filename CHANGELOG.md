@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+
+- Add-on chips can ask to sit at the start of the strip, before 5h (`placement: 'start'`). Nothing changes for add-ons that do not set it.
+
 ## 0.4.2
 
 - Other extensions can add chips, hover sections and menu items through a public API, version 1 (docs/API.md).

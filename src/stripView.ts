@@ -5,6 +5,16 @@ import { FIT_JS } from './fit';
 import { resetClock } from './resetClock';
 import type { AddonChipState } from './api';
 
+/**
+ * Which add-on chips are drawn, and where. `list` is sorted highest priority first; the last `hidden` are dropped whatever
+ * their place, then the rest split into the box before 5h ('start') and the box after the last chip (everything else).
+ * The page gets a copy of this function as source, so it must not use any other name from this file.
+ */
+export function splitAddons<T extends { placement?: string }>(list: T[], hidden: number): { start: T[]; end: T[] } {
+  const kept = list.slice(0, Math.max(0, list.length - hidden));
+  return { start: kept.filter((a) => a.placement === 'start'), end: kept.filter((a) => a.placement !== 'start') };
+}
+
 /** The views and panel the strip is drawn into. */
 export interface Host {
   views: Set<vscode.WebviewView>;
@@ -223,7 +233,7 @@ export class StripViewProvider {
   .spacer { flex: 1; }
   /* Side bar view: the wrapper does not exist for layout, so the chips wrap as before. */
   #chips { display: contents; }
-  #addons { display: contents; }
+  #addons, #addons-start { display: contents; }
   .addon.ok { color: var(--vscode-charts-green, #4ade80); }
   .addon.warn { color: var(--vscode-charts-yellow); }
   .addon.error { color: var(--vscode-charts-red); }
@@ -254,6 +264,7 @@ ${GAUGE_CSS}
 <body class="${pane ? 'pane' : ''}">
 <div class="row" id="root">
  <div id="chips">
+  <span id="addons-start"></span>
   <span class="chip div" id="c5"><span class="lbl">5h</span><span class="pct" id="p5">…</span><span class="qbadge" id="q5" style="display:none"></span><span class="sub reset" id="r5"></span></span>
   <span class="chip div" id="cw"><span class="lbl">WK</span><span class="pct" id="pw">…</span><span class="sub reset" id="rw"></span></span>
   <span class="chip" id="gauges" style="display:none;gap:10px"></span>
@@ -273,6 +284,7 @@ ${GAUGE_CSS}
 
   ${GAUGE_JS}
   ${FIT_JS}
+  ${splitAddons.toString()}
   ${resetClock.toString()}
   const PANE = document.body.classList.contains('pane');
   function cls(p) { return p == null ? 'none' : p >= 95 ? 'crit' : p >= 90 ? 'hot' : p >= 85 ? 'warn' : 'ok'; }
@@ -325,17 +337,19 @@ ${GAUGE_CSS}
   // Chips added by other extensions: plain text only (textContent), one button when the add-on handles clicks.
   function shownAddons(level) { return (st.addons || []).filter((a) => a.views[level]); }
   function paintAddons(level, hidden) {
-    const box = $('addons');
-    box.textContent = '';
-    const list = shownAddons(level);
-    for (const a of list.slice(0, list.length - hidden)) {
-      const v = a.views[level];
-      const el = document.createElement(a.clickable ? 'button' : 'span');
-      el.className = 'chip div addon' + (v.severity ? ' ' + v.severity : '');
-      el.textContent = v.text;
-      if (v.tooltip) el.title = v.tooltip;
-      if (a.clickable) el.addEventListener('click', () => vscode.postMessage({ cmd: 'addon', id: a.id }));
-      box.appendChild(el);
+    const parts = splitAddons(shownAddons(level), hidden);
+    for (const [boxId, list] of [['addons-start', parts.start], ['addons', parts.end]]) {
+      const box = $(boxId);
+      box.textContent = '';
+      for (const a of list) {
+        const v = a.views[level];
+        const el = document.createElement(a.clickable ? 'button' : 'span');
+        el.className = 'chip div addon' + (v.severity ? ' ' + v.severity : '');
+        el.textContent = v.text;
+        if (v.tooltip) el.title = v.tooltip;
+        if (a.clickable) el.addEventListener('click', () => vscode.postMessage({ cmd: 'addon', id: a.id }));
+        box.appendChild(el);
+      }
     }
   }
   function paint(level) {

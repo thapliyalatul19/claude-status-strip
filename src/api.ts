@@ -12,6 +12,8 @@ export interface Chip {
   priority: number;
   render(ctx: { level: number; now: number }): ChipView | null;
   onClick?(): void | Promise<void>;
+  /** 'start' draws the chip before the 5h chip; anything else (or nothing) draws it at the end, as before. */
+  placement?: 'start' | 'end';
   onDidChange?: vscode.Event<void>;
 }
 export interface HoverSection { id: string; order?: number; render(): string | null }
@@ -52,6 +54,7 @@ export interface AddonChipState {
   id: string;
   priority: number;
   clickable: boolean;
+  placement: 'start' | 'end';
   views: (ChipView | null)[];
 }
 
@@ -257,7 +260,7 @@ export class ApiRegistry {
         any = true;
       }
       if (failed || !any) continue;
-      out.push({ id: chip.id, priority: chip.priority, clickable: isFn(chip.onClick), views, seq });
+      out.push({ id: chip.id, priority: chip.priority, clickable: isFn(chip.onClick), placement: chip.placement === 'start' ? 'start' : 'end', views, seq });
     }
     out.sort((a, b) => b.priority - a.priority || a.seq - b.seq);
     return out.map(({ seq: _s, ...rest }) => rest);
