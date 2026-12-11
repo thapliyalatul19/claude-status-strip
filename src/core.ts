@@ -226,6 +226,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   function onMessage(m: any): void {
     if (m && m.cmd === 'menu') void menu();
     else if (m && m.cmd === 'addon') registry.clickChip(m.id);
+    else if (m && m.cmd === 'input') strip.noteInput();
   }
 
   // Watch the folder of each usage file (the status-line file and the feed file): a write to either means re-read and repaint.

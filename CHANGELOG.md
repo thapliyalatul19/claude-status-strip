@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4
+
+- Fixed: with the strip shown above or below the chat, clicking chips quickly could leave the strip stretched over the chat. A click inside the strip now always shrinks it back.
+
 ## 0.4.3
 
 - Add-on chips can ask to sit at the start of the strip, before 5h (`placement: 'start'`). Nothing changes for add-ons that do not set it.

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { sharedGuard } from './shrinkGuard';
+import { sharedGuard, InputToken } from './shrinkGuard';
 import { GAUGE_CSS, GAUGE_JS } from './gauges';
 import { FIT_JS } from './fit';
 import { resetClock } from './resetClock';
@@ -63,6 +63,10 @@ export interface StripState {
 export class StripViewProvider {
   private lastState: StripState | null = null;
   private opening: Promise<void> = Promise.resolve();
+  private readonly token = new InputToken();
+  /** Clock and timer, replaceable in tests. */
+  clock: () => number = () => Date.now();
+  schedule: (f: () => void, ms: number) => void = (f, ms) => void setTimeout(f, ms);
 
   constructor(private readonly host: Host) {}
 
@@ -72,14 +76,29 @@ export class StripViewProvider {
     if (this.host.panel) this.adoptPanel(this.host.panel);
   }
 
-  /** Clicking inside the strip makes its editor group active and VS Code expands it over the chat. Shrink it back and refocus the chat. */
-  async restoreLayout(): Promise<void> {
+  /** The webview reported a real click or touch inside the strip. */
+  noteInput(): void {
+    this.token.note(this.clock());
+  }
+
+  /**
+   * Clicking inside the strip makes its editor group active and VS Code expands it over the chat. Shrink it back and refocus the chat.
+   * Rule: if the user clicked in the strip in the last 10 s, the shrink always runs (no quiet time, no per-minute cap),
+   * and that click is used up once the shrink starts. Without a click, a shrink waits 2 s after our last one and runs at
+   * most 3 times a minute, so our own resize can never loop. A click that arrives during a shrink gets one more shrink.
+   */
+  async restoreLayout(retry = false): Promise<void> {
     const p = this.host.panel;
+    // Not active: keep the click for when the panel is active again.
     if (!p || !p.active) return;
-    // One guarded shrink at a time, never inside 2 s of our own, max 3 a minute.
     const guard = sharedGuard();
-    const d = guard.begin(Date.now());
-    if (!d.ok) return;
+    const user = this.token.pending(this.clock());
+    const d = guard.begin(this.clock(), user);
+    if (!d.ok) {
+      // Busy: the running shrink's end looks at the click again.
+      return;
+    }
+    if (user) this.token.consume();
     try {
       for (let i = 0; i < 30; i++) {
         // Stop the moment the strip is no longer the active group: decreaseViewHeight acts on the
@@ -99,7 +118,9 @@ export class StripViewProvider {
         /* cosmetic */
       }
     } finally {
-      guard.end(Date.now());
+      guard.end(this.clock());
+      // A click came in while this shrink ran and the strip is active again: one more shrink, never a chain.
+      if (!retry && this.token.pending(this.clock()) && p.active) this.schedule(() => void this.restoreLayout(true), 300);
     }
   }
 
@@ -117,7 +138,7 @@ export class StripViewProvider {
     const tagged = panel as unknown as { __stripShrinkSub?: vscode.Disposable };
     tagged.__stripShrinkSub?.dispose();
     tagged.__stripShrinkSub = panel.onDidChangeViewState((e) => {
-      if (e.webviewPanel.active) setTimeout(() => void this.restoreLayout(), 300);
+      if (e.webviewPanel.active) this.schedule(() => void this.restoreLayout(), 300);
     });
   }
 
@@ -280,6 +301,8 @@ ${GAUGE_CSS}
   const vscode = acquireVsCodeApi();
   let st = null;
   const $ = (id) => document.getElementById(id);
+  // Any click or touch inside the strip (window, capture phase: sees chips, gear and empty space): tells the extension a person is using it, so the shrink is never held back.
+  window.addEventListener('pointerdown', () => vscode.postMessage({ cmd: 'input' }), true);
   $('gear').addEventListener('click', () => vscode.postMessage({ cmd: 'menu' }));
 
   ${GAUGE_JS}
