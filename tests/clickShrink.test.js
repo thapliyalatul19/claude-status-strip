@@ -38,6 +38,7 @@ function setup(leaveActive = false) {
   let now = 100000;
   p.clock = () => now;
   p.schedule = (f, ms) => timers.push({ f, ms });
+  p.runNow = () => {}; // the immediate start after a click has its own tests (oneStepShrink.test.js)
   return { p, panel, timers, advance: (ms) => { now += ms; }, shrinks: () => ran.filter((c) => c === 'workbench.action.focusPreviousGroup').length };
 }
 async function activate(s, click) {

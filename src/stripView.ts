@@ -4,6 +4,10 @@ import { GAUGE_CSS, GAUGE_JS } from './gauges';
 import { FIT_JS } from './fit';
 import { resetClock } from './resetClock';
 import type { AddonChipState } from './api';
+import { stripLeaf, leafSize, sameShape, type EditorLayout } from './layoutMath';
+
+/** A strip group at most this tall (pixels) counts as the small layout worth remembering. */
+const SMALL_GROUP_PX = 160;
 
 /**
  * Which add-on chips are drawn, and where. `list` is sorted highest priority first; the last `hidden` are dropped whatever
@@ -67,6 +71,10 @@ export class StripViewProvider {
   /** Clock and timer, replaceable in tests. */
   clock: () => number = () => Date.now();
   schedule: (f: () => void, ms: number) => void = (f, ms) => void setTimeout(f, ms);
+  /** Start work with no delay. Replaceable in tests. */
+  runNow: (f: () => void) => void = (f) => f();
+  /** The last editor layout seen with the strip's group small. */
+  private goodLayout: EditorLayout | null = null;
 
   constructor(private readonly host: Host) {}
 
@@ -79,10 +87,37 @@ export class StripViewProvider {
   /** The webview reported a real click or touch inside the strip. */
   noteInput(): void {
     this.token.note(this.clock());
+    // The click has already made the group active: shrink at once. A shrink already running refuses a second one.
+    if (this.host.panel?.active) this.runNow(() => void this.restoreLayout());
+  }
+
+  private async readLayout(): Promise<EditorLayout | null> {
+    try {
+      const l = (await vscode.commands.executeCommand('vscode.getEditorLayout')) as EditorLayout | undefined;
+      return l && Array.isArray(l.groups) ? l : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Remember the current layout when the strip's own group is small. Never throws. */
+  private async rememberIfSmall(): Promise<void> {
+    try {
+      const p = this.host.panel;
+      const layout = await this.readLayout();
+      if (!p || !layout || p.viewColumn === undefined) return;
+      const path = stripLeaf(layout, p.viewColumn);
+      const size = path ? leafSize(layout, path) : undefined;
+      if (size !== undefined && size <= SMALL_GROUP_PX) this.goodLayout = layout;
+    } catch {
+      /* best-effort */
+    }
   }
 
   /**
    * Clicking inside the strip makes its editor group active and VS Code expands it over the chat. Shrink it back and refocus the chat.
+   * The shrink is ONE call that sets the layout last seen with the strip small (so the chat is covered for as short a time
+   * as possible). Only when there is no such layout, or the groups have changed since, the old loop of single steps runs.
    * Rule: if the user clicked in the strip in the last 10 s, the shrink always runs (no quiet time, no per-minute cap),
    * and that click is used up once the shrink starts. Without a click, a shrink waits 2 s after our last one and runs at
    * most 3 times a minute, so our own resize can never loop. A click that arrives during a shrink gets one more shrink.
@@ -100,14 +135,29 @@ export class StripViewProvider {
     }
     if (user) this.token.consume();
     try {
-      for (let i = 0; i < 30; i++) {
-        // Stop the moment the strip is no longer the active group: decreaseViewHeight acts on the
-        // ACTIVE group, so a step after focus moved would shrink the chat and grow the strip.
-        if (!p.active) break;
-        try {
-          await vscode.commands.executeCommand('workbench.action.decreaseViewHeight');
-        } catch {
-          break;
+      let done = false;
+      const good = this.goodLayout;
+      if (good) {
+        const now = await this.readLayout();
+        if (now && sameShape(good, now)) {
+          try {
+            await vscode.commands.executeCommand('vscode.setEditorLayout', good);
+            done = true;
+          } catch {
+            /* fall back to the steps */
+          }
+        }
+      }
+      if (!done) {
+        for (let i = 0; i < 30; i++) {
+          // Stop the moment the strip is no longer the active group: decreaseViewHeight acts on the
+          // ACTIVE group, so a step after focus moved would shrink the chat and grow the strip.
+          if (!p.active) break;
+          try {
+            await vscode.commands.executeCommand('workbench.action.decreaseViewHeight');
+          } catch {
+            break;
+          }
         }
       }
       try {
@@ -117,6 +167,7 @@ export class StripViewProvider {
       } catch {
         /* cosmetic */
       }
+      await this.rememberIfSmall();
     } finally {
       guard.end(this.clock());
       // A click came in while this shrink ran and the strip is active again: one more shrink, never a chain.
@@ -134,11 +185,18 @@ export class StripViewProvider {
     panel.webview.options = { enableScripts: true };
     panel.webview.html = this.html(true);
     if (this.lastState) panel.webview.postMessage({ type: 'state', data: this.lastState });
-    // ONE listener per panel: whenever the panel becomes active, shrink its group and hand focus back to the chat.
+    // ONE listener per panel. When it becomes active, shrink its group and hand focus back to the chat: at once when a click
+    // is waiting (no pause, so the strip does not sit over the chat), after 300 ms otherwise. When it stops being active,
+    // remember its layout if the strip is small (this catches a size the user dragged).
     const tagged = panel as unknown as { __stripShrinkSub?: vscode.Disposable };
     tagged.__stripShrinkSub?.dispose();
     tagged.__stripShrinkSub = panel.onDidChangeViewState((e) => {
-      if (e.webviewPanel.active) this.schedule(() => void this.restoreLayout(), 300);
+      if (e.webviewPanel.active) {
+        if (this.token.pending(this.clock())) this.runNow(() => void this.restoreLayout());
+        else this.schedule(() => void this.restoreLayout(), 300);
+      } else {
+        void this.rememberIfSmall();
+      }
     });
   }
 
@@ -198,6 +256,7 @@ export class StripViewProvider {
         break;
       }
     }
+    await this.rememberIfSmall();
     try {
       await vscode.commands.executeCommand(where === 'below' ? 'workbench.action.focusAboveGroup' : 'workbench.action.focusBelowGroup');
     } catch {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5
+
+- With the strip above or below the chat, a click no longer makes it jump over the chat for a moment: it returns to its size in one step.
+
 ## 0.4.4
 
 - Fixed: with the strip shown above or below the chat, clicking chips quickly could leave the strip stretched over the chat. A click inside the strip now always shrinks it back.
