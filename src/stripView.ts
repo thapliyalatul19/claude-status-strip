@@ -322,6 +322,32 @@ export class StripViewProvider {
   button.addon { cursor: pointer; border: none; background: transparent; font-size: 12px; font-family: inherit; padding: 2px 6px; border-radius: 4px; }
   button.addon:hover { background: var(--vscode-toolbar-hoverBackground); }
 ${GAUGE_CSS}
+  /* Look file (look.ts): each rule below repeats a colour from above with a --css-<token> variable in front of the built-in value. Nothing sets a variable until a look file is read. */
+  body { color: var(--css-text, var(--vscode-foreground)); }
+  .lbl { color: var(--css-label, var(--vscode-foreground)); }
+  .div { border-left-color: var(--css-separator, color-mix(in srgb, var(--vscode-foreground) 22%, transparent)); }
+  .dot { color: var(--css-ok, var(--vscode-charts-green)); }
+  .dot.old { color: var(--css-stale, var(--vscode-charts-orange)); }
+  .waiting { color: var(--css-waiting, var(--vscode-charts-orange)); }
+  .g-fill.ok { background: var(--css-ok, var(--vscode-charts-green)); }
+  .g-fill.warn { background: var(--css-warn, var(--vscode-charts-yellow)); }
+  .g-fill.hot { background: var(--css-hot, var(--vscode-charts-orange)); }
+  .g-fill.crit { background: var(--css-crit, var(--vscode-charts-red)); }
+  .pct.ok, .addon.ok { color: var(--css-ok, var(--vscode-charts-green, #4ade80)); }
+  .pct.warn, .qbadge.warn, .addon.warn { color: var(--css-warn, var(--vscode-charts-yellow)); }
+  .pct.hot { color: var(--css-hot, var(--vscode-charts-orange)); }
+  .pct.crit, .qbadge.exhausted, .addon.error { color: var(--css-crit, var(--vscode-charts-red)); }
+  body.vscode-light .qbadge.warn, body.vscode-light .addon.warn { color: color-mix(in srgb, var(--css-warn, var(--vscode-charts-yellow)) 60%, var(--vscode-foreground)); }
+  body.vscode-light .qbadge.exhausted, body.vscode-light .addon.error { color: color-mix(in srgb, var(--css-crit, var(--vscode-charts-red)) 85%, var(--vscode-foreground)); }
+  .btn { color: var(--css-menu-text, var(--vscode-foreground)); }
+  .btn:hover, button.addon:hover { background: var(--css-menu-hover-bg, var(--vscode-toolbar-hoverBackground)); }
+  .gauge .g-track { background: var(--css-track, color-mix(in srgb, var(--vscode-foreground) 18%, transparent)); }
+  .gauge.ring .g-track { stroke: var(--css-track, color-mix(in srgb, var(--vscode-foreground) 18%, transparent)); }
+  .gauge.ring .g-fill.ok { stroke: var(--css-ok, var(--vscode-charts-green)); }
+  .gauge.ring .g-fill.warn { stroke: var(--css-warn, var(--vscode-charts-yellow)); }
+  .gauge.ring .g-fill.hot { stroke: var(--css-hot, var(--vscode-charts-orange)); }
+  .gauge.ring .g-fill.crit { stroke: var(--css-crit, var(--vscode-charts-red)); }
+  body.pane { background: var(--css-pane-bg, var(--vscode-editor-background)); }
   /* Side bar view: everything wraps. Each gauge is its own item of the row, and a chip wider than the bar breaks. */
   body:not(.pane) #gauges { display: contents; }
   body:not(.pane) .chip { flex-wrap: wrap; white-space: normal; min-width: 0; }
@@ -345,10 +371,10 @@ ${GAUGE_CSS}
 <div class="row" id="root">
  <div id="chips">
   <span id="addons-start"></span>
-  <span class="chip div" id="c5"><span class="lbl">5h</span><span class="pct" id="p5">…</span><span class="qbadge" id="q5" style="display:none"></span><span class="sub reset" id="r5"></span></span>
-  <span class="chip div" id="cw"><span class="lbl">WK</span><span class="pct" id="pw">…</span><span class="sub reset" id="rw"></span></span>
+  <span class="chip div" id="c5"><span class="lbl" id="l5">5h</span><span class="pct" id="p5">…</span><span class="qbadge" id="q5" style="display:none"></span><span class="sub reset" id="r5"></span></span>
+  <span class="chip div" id="cw"><span class="lbl" id="lw">WK</span><span class="pct" id="pw">…</span><span class="sub reset" id="rw"></span></span>
   <span class="chip" id="gauges" style="display:none;gap:10px"></span>
-  <span class="chip div" id="cx" style="display:none"><span class="lbl">Context</span><span class="pct" id="pcx"></span></span>
+  <span class="chip div" id="cx" style="display:none"><span class="lbl" id="lcx">Context</span><span class="pct" id="pcx"></span></span>
   <span class="chip div waiting" id="wait" style="display:none"></span>
   <span class="chip div" id="fresh"><span class="dot" id="dot">●</span><span id="age">…</span></span>
   <span id="addons"></span>
@@ -369,6 +395,21 @@ ${GAUGE_CSS}
   ${splitAddons.toString()}
   ${resetClock.toString()}
   const PANE = document.body.classList.contains('pane');
+  // Look file (look.ts): colours become --css-<token> variables on the page, labels replace a few fixed texts.
+  const LABELS = { 'five-hour': '5h', weekly: 'WK', context: 'Context', menu: 'Menu', 'no-reading': 'no reading' };
+  let look = { colors: {}, labels: {} };
+  function lab(id) { return Object.prototype.hasOwnProperty.call(look.labels, id) ? look.labels[id] : LABELS[id]; }
+  function applyLook(m) {
+    const root = document.documentElement.style;
+    for (const k of Object.keys(look.colors)) root.removeProperty('--css-' + k);
+    const colors = {}, labels = {};
+    for (const [k, v] of Object.entries(m.colors || {})) {
+      if (/^[a-z][a-z0-9-]*$/.test(k) && typeof v === 'string') { colors[k] = v; root.setProperty('--css-' + k, v); }
+    }
+    for (const [k, v] of Object.entries(m.labels || {})) if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(LABELS, k)) labels[k] = v;
+    look = { colors, labels };
+    render();
+  }
   function cls(p) { return p == null ? 'none' : p >= 95 ? 'crit' : p >= 90 ? 'hot' : p >= 85 ? 'warn' : 'ok'; }
   function countdown(iso) {
     if (!iso) return '';
@@ -436,6 +477,10 @@ ${GAUGE_CSS}
   }
   function paint(level) {
     paintAddons(level, 0);
+    $('l5').textContent = lab('five-hour');
+    $('lw').textContent = lab('weekly');
+    $('lcx').textContent = lab('context');
+    $('gear').textContent = lab('menu');
     document.body.classList.toggle('tight', level >= LAST);
     const f = st.fiveHour, w = st.weekly;
     const p5 = f.state === 'ok' ? f.pct : null, pw = w.state === 'ok' ? w.pct : null;
@@ -484,7 +529,7 @@ ${GAUGE_CSS}
       $('dot').className = 'dot' + (past ? ' old' : '');
       $('fresh').title = st.freshTitle;
     } else {
-      $('age').textContent = 'no reading';
+      $('age').textContent = lab('no-reading');
       $('dot').textContent = '\\u25CF';
       $('dot').className = 'dot old';
       $('fresh').title = st.freshTitle || 'No usage reading yet. Run Claude Status Strip: Set up status line, then send a message in a terminal Claude Code session.';
@@ -497,15 +542,18 @@ ${GAUGE_CSS}
       const now = Date.now();
       const e5 = elapsedPct(f.resetsAt, FIVE_HOUR_MS, now), ew = elapsedPct(w.resetsAt, WEEK_MS, now);
       const gg = [
-        { id: '5h', label: '5h', name: '5 hour usage', pct: p5, elapsedPct: f.state === 'ok' ? e5 : null, reset: f.state === 'ok' ? countdown(f.resetsAt) : '', cls: paceClass(p5, f.state === 'ok' ? e5 : null), title: $('p5').title,
+        { id: '5h', label: lab('five-hour'), name: '5 hour usage', pct: p5, elapsedPct: f.state === 'ok' ? e5 : null, reset: f.state === 'ok' ? countdown(f.resetsAt) : '', cls: paceClass(p5, f.state === 'ok' ? e5 : null), title: $('p5').title,
           mark: st.five && f.state === 'ok' && st.five.badge ? { text: st.five.badge, state: st.five.state, title: st.five.badgeTitle } : null },
-        { id: 'wk', label: 'WK', name: 'Weekly usage', pct: pw, elapsedPct: w.state === 'ok' ? ew : null, reset: w.state === 'ok' ? countdown(w.resetsAt) : '', cls: paceClass(pw, w.state === 'ok' ? ew : null), title: $('pw').title }
+        { id: 'wk', label: lab('weekly'), name: 'Weekly usage', pct: pw, elapsedPct: w.state === 'ok' ? ew : null, reset: w.state === 'ok' ? countdown(w.resetsAt) : '', cls: paceClass(pw, w.state === 'ok' ? ew : null), title: $('pw').title }
       ];
       $('gauges').innerHTML = gg.map((g) => gaugeHtml(gs, g)).join('');
       for (const e of $('gauges').querySelectorAll('.sub.reset')) e.textContent = resetText(e.textContent, level);
     }
   }
-  window.addEventListener('message', (e) => { if (e.data && e.data.type === 'state') { st = e.data.data; render(); } });
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'state') { st = e.data.data; render(); }
+    else if (e.data && e.data.type === 'look') applyLook(e.data);
+  });
   window.addEventListener('resize', render);
   // relative-age labels only; no data is fetched here
   setInterval(render, 30000);

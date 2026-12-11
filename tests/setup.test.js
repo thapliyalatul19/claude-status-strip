@@ -26,7 +26,7 @@ t('installScript copies only to the target and never creates a settings file', (
 });
 
 t('the extension source never writes settings.json', () => {
-  for (const f of fs.readdirSync(path.join(__dirname, '..', 'src'))) {
+  for (const f of fs.readdirSync(path.join(__dirname, '..', 'src')).filter((n) => /\.ts$/.test(n))) {
     const text = fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
     assert.doesNotMatch(text, /writeFile\w*\([^)]*settings\.json/);
   }

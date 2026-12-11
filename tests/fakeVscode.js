@@ -3,7 +3,7 @@
 const Module = require('module');
 
 function install(settings = {}) {
-  const calls = { picks: [], output: [], commands: [] };
+  const calls = { picks: [], output: [], commands: [], args: [] };
   const state = { settings: { contextChipEnabled: false, statusBarEnabled: true, ...settings }, cfgChanged: null, pickLabel: null };
   class MarkdownString {
     constructor(value, themeIcons) { this.value = value || ''; this.supportThemeIcons = !!themeIcons; }
@@ -13,7 +13,8 @@ function install(settings = {}) {
     workspace: {
       workspaceFolders: [],
       getConfiguration: () => ({ get: (k, d) => (k in state.settings ? state.settings[k] : d) }),
-      onDidChangeConfiguration: (f) => { state.cfgChanged = () => f({ affectsConfiguration: () => true }); return { dispose() {} }; }
+      createFileSystemWatcher: (pattern) => { const w = { pattern, h: [], onDidChange(f) { w.h.push(f); return { dispose() {} }; }, onDidCreate() { return { dispose() {} }; }, onDidDelete() { return { dispose() {} }; }, fire() { for (const f of w.h) f(); }, disposed: false, dispose() { w.disposed = true; } }; (state.watchers = state.watchers || []).push(w); return w; },
+      onDidChangeConfiguration: (f) => { (state.cfgHandlers = state.cfgHandlers || []).push(f); state.cfgChanged = () => { for (const h of state.cfgHandlers) h({ affectsConfiguration: () => true }); }; return { dispose() { state.cfgHandlers = state.cfgHandlers.filter((h) => h !== f); } }; }
     },
     window: {
       showQuickPick: async (items, opts) => {
@@ -26,11 +27,12 @@ function install(settings = {}) {
       registerWebviewPanelSerializer: () => ({ dispose() {} })
     },
     commands: {
-      executeCommand: async (c) => { calls.commands.push(c); },
+      executeCommand: async (c, ...a) => { calls.commands.push(c); calls.args.push(a); },
       registerCommand: () => ({ dispose() {} })
     },
     env: { openExternal: async () => true, clipboard: { writeText: async () => {} } },
-    Uri: { parse: (s) => s },
+    Uri: { parse: (s) => s, file: (p) => ({ fsPath: p }) },
+    RelativePattern: class { constructor(base, pattern) { this.base = base; this.pattern = pattern; } },
     MarkdownString,
     ThemeColor: class { constructor(id) { this.id = id; } },
     QuickPickItemKind: { Separator: -1, Default: 0 },

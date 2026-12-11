@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6
+
+- An "Update to x.y.z" chip. Set `claudeStatusStrip.update.folder` to a folder that holds newer builds of this extension (`claude-status-strip-x.y.z.vsix`); when one is newer, one click installs it into this VS Code profile and reloads this window. The setting is empty by default, and then nothing is scanned.
+- A look file (`claudeStatusStrip.lookFile`): chip colours and a few labels come from a JSON file that is read again whenever it changes, with no reload (docs/look-file.md). Empty by default: the built-in look.
+
 ## 0.4.5
 
 - With the strip above or below the chat, a click no longer makes it jump over the chat for a moment: it returns to its size in one step.

@@ -24,6 +24,7 @@ import { SystemProcs, WindowResolver, windowChip } from './windowChat';
 import { NO_READING, fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
+import { startLook } from './look';
 
 /**
  * Reads usage numbers and paints them. The default source is the file bin/status-strip-statusline.js
@@ -51,7 +52,7 @@ export interface Core {
   command(id: string): void;
 }
 
-export function start(host: Host, context: vscode.ExtensionContext, statusItem: vscode.StatusBarItem, registry: ApiRegistry = new ApiRegistry()): Core {
+export function start(host: Host, context: vscode.ExtensionContext, statusItem: vscode.StatusBarItem, registry: ApiRegistry = new ApiRegistry(), log: (line: string) => void = () => undefined): Core {
   const subs: vscode.Disposable[] = [];
   const strip = new StripViewProvider(host);
   const procs = new SystemProcs();
@@ -218,8 +219,8 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
         return;
       }
       case 'claudeStatusStrip.openUsagePage': void vscode.env.openExternal(vscode.Uri.parse('https://claude.ai/settings/usage')); return;
-      case 'claudeStatusStrip.openStripAbove': return strip.openPanel('above');
-      case 'claudeStatusStrip.openStripBelow': return strip.openPanel('below');
+      case 'claudeStatusStrip.openStripAbove': await strip.openPanel('above'); look.postAll(); return;
+      case 'claudeStatusStrip.openStripBelow': await strip.openPanel('below'); look.postAll(); return;
     }
   }
 
@@ -251,11 +252,6 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   subs.push({ dispose: () => { if (t) clearTimeout(t); for (const w of watchers.values()) w.close(); watchers.clear(); } });
   watchUsage();
 
-  subs.push(
-    vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('claudeStatusStrip')) { watchUsage(); refresh(); }
-    })
-  );
   // The Context chip follows the chat tab in front.
   const tabs = vscode.window?.tabGroups;
   if (tabs) subs.push(tabs.onDidChangeTabs(() => refresh()), tabs.onDidChangeTabGroups(() => refresh()));
@@ -265,12 +261,20 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   registry.bind({ refresh });
   subs.push({ dispose: () => registry.bind(null) });
   strip.adoptAll();
+  const look = startLook(host, log);
+  subs.push(look);
+  // Registered after the look file's own listener on purpose; the order does not matter to the code, only to tests that keep the last listener.
+  subs.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('claudeStatusStrip')) { watchUsage(); refresh(); }
+    })
+  );
   refresh();
 
   return {
     dispose: () => { for (const d of subs) d.dispose(); },
-    viewAdded: (v) => strip.adoptView(v),
-    panelAdded: (p) => strip.adoptPanel(p),
+    viewAdded: (v) => { strip.adoptView(v); look.post(v.webview); },
+    panelAdded: (p) => { strip.adoptPanel(p); look.post(p.webview); },
     onMessage,
     command: (id) => void command(id)
   };

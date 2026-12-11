@@ -2,7 +2,7 @@
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
 	"description": "Claude Code usage limits, reset countdowns and remaining context in VS Code. Unofficial, not affiliated with Anthropic.",
-	"version": "0.4.5",
+	"version": "0.4.6",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
@@ -131,6 +131,24 @@
 					"type": "string",
 					"default": "",
 					"description": "Path of a usage feed file that another tool writes (same fields as the status-line file, see docs/API.md). Empty = ~/.claude-status-strip/external-usage.json. The strip reads both files and shows the one written later. It makes no network call for either."
+				},
+				"claudeStatusStrip.update.folder": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"description": "A folder that holds newer builds of this extension (files named claude-status-strip-x.y.z.vsix). When one is newer than the installed version the strip shows an 'Update to x.y.z' chip; one click installs it into this VS Code profile and reloads this window. Empty = off: nothing is scanned."
+				},
+				"claudeStatusStrip.update.allowPrerelease": {
+					"type": "boolean",
+					"default": false,
+					"scope": "machine",
+					"description": "Also offer builds whose version has a tag, for example 0.5.0-beta.1."
+				},
+				"claudeStatusStrip.lookFile": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"description": "Full path of a JSON look file with chip colours and a few labels (see docs/look-file.md). It is read again whenever it changes, with no reload. Empty = the built-in look."
 				},
 				"claudeStatusStrip.staleAfterMinutes": {
 					"type": "number",
