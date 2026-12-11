@@ -26,8 +26,11 @@ t('installScript copies only to the target and never creates a settings file', (
 });
 
 t('the extension source never writes settings.json', () => {
-  for (const f of fs.readdirSync(path.join(__dirname, '..', 'src')).filter((n) => /\.ts$/.test(n))) {
-    const text = fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const src = path.join(__dirname, '..', 'src');
+  const files = fs.readdirSync(src, { recursive: true }).map(String).filter((n) => /\.(ts|js)$/.test(n));
+  assert.ok(files.some((n) => /update-check\.js$/.test(n)), 'the shared module is scanned too');
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(src, f), 'utf8');
     assert.doesNotMatch(text, /writeFile\w*\([^)]*settings\.json/);
   }
 });
