@@ -28,7 +28,10 @@ export const COLOR_TOKENS: Record<string, string> = {
   'menu-hover-bg': 'var(--vscode-toolbar-hoverBackground)',
   'separator': 'color-mix(in srgb, var(--vscode-foreground) 22%, transparent)',
   'track': 'color-mix(in srgb, var(--vscode-foreground) 18%, transparent)',
-  'pane-bg': 'var(--vscode-editor-background)'
+  'pane-bg': 'var(--vscode-editor-background)',
+  'buttonOnBackground': 'var(--vscode-button-background)',
+  'buttonOnForeground': 'var(--vscode-button-foreground)',
+  'buttonBorder': 'var(--vscode-button-border, color-mix(in srgb, var(--vscode-foreground) 25%, transparent))'
 };
 
 /** Label ids and the text each draws when the file does not set it. */

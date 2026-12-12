@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.9
+
+- Add-on chips can be drawn as buttons: filled when on, outlined when off, dashed when empty.
+- The editor tab title shows the running version.
+
 ## 0.4.8
 
 - The Update chip installs a newer build and starts it at once, with no window reload, so chats in the window keep running.

@@ -37,6 +37,9 @@ The strip has no chip backgrounds: severity shows in the text colour. The built-
 | `separator` | The thin line between chips | `color-mix(in srgb, var(--vscode-foreground) 22%, transparent)` |
 | `track` | The empty part of a bar or ring gauge | `color-mix(in srgb, var(--vscode-foreground) 18%, transparent)` |
 | `pane-bg` | Background when the strip is an editor pane above or below the chat | `var(--vscode-editor-background)` |
+| `buttonOnBackground` | Fill of a button chip that is on (for example the live account) | `var(--vscode-button-background)` |
+| `buttonOnForeground` | Text of a button chip that is on | `var(--vscode-button-foreground)` |
+| `buttonBorder` | Outline of a button chip that is off or empty | `var(--vscode-button-border)`, or the text colour at 25% when the theme sets none |
 
 ## Label ids
 

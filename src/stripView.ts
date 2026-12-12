@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
 import { sharedGuard, InputToken } from './shrinkGuard';
 import { GAUGE_CSS, GAUGE_JS } from './gauges';
 import { FIT_JS } from './fit';
@@ -67,6 +69,18 @@ export interface StripState {
  * The panel is opened ONLY by an explicit user command. Nothing here creates a group or moves
  * focus at activation.
  */
+/** The editor tab title: the name and the running version, so an in-place update shows at once. */
+export function panelTitle(): string {
+  let v = '';
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')) as { version?: unknown };
+    if (typeof j.version === 'string') v = ' ' + j.version;
+  } catch {
+    /* no version: the plain name */
+  }
+  return 'Claude Status Strip' + v;
+}
+
 export class StripViewProvider {
   private lastState: StripState | null = null;
   private opening: Promise<void> = Promise.resolve();
@@ -227,6 +241,7 @@ export class StripViewProvider {
   }
 
   adoptPanel(panel: vscode.WebviewPanel): void {
+    panel.title = panelTitle();
     panel.webview.options = { enableScripts: true };
     panel.webview.html = this.html(true);
     if (this.lastState) panel.webview.postMessage({ type: 'state', data: this.lastState });
@@ -272,7 +287,7 @@ export class StripViewProvider {
           break;
         }
         // Another file shares the group: it is not empty and stays.
-        if (!left.tabs.some((t) => t.label === 'Claude Status Strip')) break;
+        if (!left.tabs.some((t) => t.label.startsWith('Claude Status Strip'))) break;
         await new Promise((r) => setTimeout(r, 50));
       }
     }
@@ -289,7 +304,7 @@ export class StripViewProvider {
     }
     const panel = vscode.window.createWebviewPanel(
       'claudeStatusStrip.panel',
-      'Claude Status Strip',
+      panelTitle(),
       { viewColumn: vscode.ViewColumn.Active, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true }
     );
@@ -389,6 +404,12 @@ ${GAUGE_CSS}
   body.vscode-light .qbadge.exhausted, body.vscode-light .addon.error { color: color-mix(in srgb, var(--css-crit, var(--vscode-charts-red)) 85%, var(--vscode-foreground)); }
   .btn { color: var(--css-menu-text, var(--vscode-foreground)); }
   .btn:hover, button.addon:hover { background: var(--css-menu-hover-bg, var(--vscode-toolbar-hoverBackground)); }
+  /* Button chips (an add-on view with kind 'button'): on = filled, off = outlined, empty = dashed. */
+  .addon.btn-chip { cursor: pointer; border: 1px solid var(--css-buttonBorder, var(--vscode-button-border, color-mix(in srgb, var(--vscode-foreground) 25%, transparent)));
+                    background: transparent; color: var(--css-text, var(--vscode-foreground)); padding: 1px 8px; border-radius: 10px; font-size: 12px; font-family: inherit; }
+  .addon.btn-chip:hover { background: var(--css-menu-hover-bg, var(--vscode-toolbar-hoverBackground)); }
+  .addon.btn-chip.on { background: var(--css-buttonOnBackground, var(--vscode-button-background)); color: var(--css-buttonOnForeground, var(--vscode-button-foreground)); border-color: transparent; font-weight: 600; }
+  .addon.btn-chip.empty { opacity: 0.6; border-style: dashed; padding: 1px 6px; }
   .gauge .g-track { background: var(--css-track, color-mix(in srgb, var(--vscode-foreground) 18%, transparent)); }
   .gauge.ring .g-track { stroke: var(--css-track, color-mix(in srgb, var(--vscode-foreground) 18%, transparent)); }
   .gauge.ring .g-fill.ok { stroke: var(--css-ok, var(--vscode-charts-green)); }
@@ -452,7 +473,7 @@ ${GAUGE_CSS}
     for (const k of Object.keys(look.colors)) root.removeProperty('--css-' + k);
     const colors = {}, labels = {};
     for (const [k, v] of Object.entries(m.colors || {})) {
-      if (/^[a-z][a-z0-9-]*$/.test(k) && typeof v === 'string') { colors[k] = v; root.setProperty('--css-' + k, v); }
+      if (/^[a-zA-Z][a-zA-Z0-9-]*$/.test(k) && typeof v === 'string') { colors[k] = v; root.setProperty('--css-' + k, v); }
     }
     for (const [k, v] of Object.entries(m.labels || {})) if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(LABELS, k)) labels[k] = v;
     look = { colors, labels };
@@ -515,7 +536,9 @@ ${GAUGE_CSS}
       for (const a of list) {
         const v = a.views[level];
         const el = document.createElement(a.clickable ? 'button' : 'span');
-        el.className = 'chip div addon' + (v.severity ? ' ' + v.severity : '');
+        el.className = v.kind === 'button'
+          ? 'chip addon btn-chip ' + (v.state === 'on' || v.state === 'empty' ? v.state : 'off')
+          : 'chip div addon' + (v.severity ? ' ' + v.severity : '');
         el.textContent = v.text;
         if (v.tooltip) el.title = v.tooltip;
         if (a.clickable) el.addEventListener('click', () => vscode.postMessage({ cmd: 'addon', id: a.id }));
