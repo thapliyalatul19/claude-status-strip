@@ -5,6 +5,11 @@
 - Add-on chips can be drawn as buttons: filled when on, outlined when off, dashed when empty.
 - The editor tab title shows the running version.
 
+## Unreleased
+
+- Docs: a window that still runs 0.4.7 or older reloads when its Update chip is clicked, because the running code is the old one. Restart extensions once in each window after the first move to 0.4.8 or later.
+- The repository keeps LF line endings in every checkout (`.gitattributes`), so a build is the same on every machine.
+
 ## 0.4.8
 
 - The Update chip installs a newer build and starts it at once, with no window reload, so chats in the window keep running.
