@@ -87,6 +87,20 @@ test('chip text is cut to 60, tooltip to 2,000, a bad severity is dropped', () =
   s.close();
 });
 
+test('a chip may ask for the button look; unknown kind or state values are dropped', () => {
+  const s = open();
+  s.api.registerChip(chip('b1', { priority: 9, render: () => ({ text: 'one', kind: 'button', state: 'on' }) }));
+  s.api.registerChip(chip('b2', { priority: 8, render: () => ({ text: 'two', kind: 'pill', state: 'pressed' }) }));
+  s.api.registerChip(chip('b3', { priority: 7, render: () => ({ text: '+', kind: 'button', state: 'empty' }) }));
+  const a = s.v.last().addons;
+  assert.strictEqual(a[0].views[0].kind, 'button');
+  assert.strictEqual(a[0].views[0].state, 'on');
+  assert.strictEqual(a[1].views[0].kind, undefined);
+  assert.strictEqual(a[1].views[0].state, undefined);
+  assert.strictEqual(a[2].views[0].state, 'empty');
+  s.close();
+});
+
 test('chip text is plain: the page sets textContent, never HTML', () => {
   const s = open();
   s.api.registerChip(chip('html', { render: () => ({ text: '<img src=x onerror=alert(1)>' }) }));

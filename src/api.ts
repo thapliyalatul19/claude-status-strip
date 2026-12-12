@@ -6,7 +6,11 @@ import type * as vscode from 'vscode';
  * capped, and a throw or a rejection only skips that one item for that one refresh.
  */
 
-export interface ChipView { text: string; tooltip?: string; severity?: 'ok' | 'warn' | 'error'; statusBar?: string }
+/**
+ * `kind: 'button'` asks for the chip to be drawn as a button and `state` says which look: filled when 'on', outlined
+ * when 'off', dashed when 'empty'. A strip that does not draw buttons yet still shows the text.
+ */
+export interface ChipView { text: string; tooltip?: string; severity?: 'ok' | 'warn' | 'error'; statusBar?: string; kind?: 'button'; state?: 'on' | 'off' | 'empty' }
 export interface Chip {
   id: string;
   priority: number;
@@ -274,6 +278,8 @@ export class ApiRegistry {
     const view: ChipView = { text: cut(v.text, CHIP_TEXT_MAX) };
     if (typeof v.tooltip === 'string') view.tooltip = cut(v.tooltip, CHIP_TOOLTIP_MAX);
     if (v.severity === 'ok' || v.severity === 'warn' || v.severity === 'error') view.severity = v.severity;
+    if (v.kind === 'button') view.kind = 'button';
+    if (v.state === 'on' || v.state === 'off' || v.state === 'empty') view.state = v.state;
     if (typeof v.statusBar === 'string') {
       const sb = cut(v.statusBar.replace(/\s+/g, ' ').replace(/\$\(/g, '('), CHIP_STATUSBAR_MAX).trim();
       if (sb) view.statusBar = sb;
