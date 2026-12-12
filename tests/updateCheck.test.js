@@ -135,7 +135,7 @@ test('folder empty: no chip and no timer', () => {
   o.upd.dispose(); o.core.dispose(); o.registry.dispose();
 });
 
-test('newer build: chip text, click installs then reloads, timer cleared on dispose', async () => {
+test('newer build: chip text, click installs and never reloads, timer cleared on dispose', async () => {
   const d = folderWith(`${NAME}-0.4.7.vsix`);
   const o = open({ 'update.folder': d });
   assert.ok(o.chipTexts().includes('Update to 0.4.7'), JSON.stringify(o.chipTexts()));
@@ -144,8 +144,8 @@ test('newer build: chip text, click installs then reloads, timer cleared on disp
   o.registry.clickChip('update');
   await wait(20);
   const cmds = o.f.calls.commands;
-  assert.deepStrictEqual(cmds.slice(-2), ['workbench.extensions.installExtension', 'workbench.action.reloadWindow']);
-  assert.deepStrictEqual(o.f.calls.args.slice(-2)[0][0].fsPath, path.join(d, `${NAME}-0.4.7.vsix`));
+  assert.deepStrictEqual(cmds, ['workbench.extensions.installExtension']);
+  assert.deepStrictEqual(o.f.calls.args[0][0].fsPath, path.join(d, `${NAME}-0.4.7.vsix`));
   // the build is gone: the next scan drops the chip
   fs.rmSync(path.join(d, `${NAME}-0.4.7.vsix`));
   o.timers[0].fn();

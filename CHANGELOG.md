@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.8
+
+- The Update chip installs a newer build and starts it at once, with no window reload, so chats in the window keep running.
+
 ## 0.4.7
 
 - With the strip above or below the chat, a click no longer flashes it over the chat, and a size you drag the strip to is kept.
