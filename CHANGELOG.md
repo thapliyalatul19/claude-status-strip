@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.7
+
+- With the strip above or below the chat, a click no longer flashes it over the chat, and a size you drag the strip to is kept.
+
 ## 0.4.6
 
 - An "Update to x.y.z" chip. Set `claudeStatusStrip.update.folder` to a folder that holds newer builds of this extension (`claude-status-strip-x.y.z.vsix`); when one is newer, one click installs it into this VS Code profile and reloads this window. The setting is empty by default, and then nothing is scanned.

@@ -61,3 +61,51 @@ export function sameShape(a: EditorLayout, b: EditorLayout): boolean {
   };
   return same(a.groups, b.groups);
 }
+
+/** The children of the strip leaf's parent, and the strip leaf's index among them; null when the path does not lead to a leaf. */
+function siblingsOf(layout: EditorLayout, path: number[]): { list: LayoutGroup[]; at: number } | null {
+  if (!layout || !Array.isArray(path) || path.length === 0) return null;
+  let list: LayoutGroup[] | undefined = layout.groups;
+  for (let d = 0; d < path.length - 1; d++) list = list?.[path[d]]?.groups;
+  const at = path[path.length - 1];
+  if (!Array.isArray(list) || !list[at]) return null;
+  return { list, at };
+}
+
+/** Sum of the sizes of the other children of the strip leaf's parent; undefined when any size is missing. */
+export function siblingSum(layout: EditorLayout, path: number[]): number | undefined {
+  const s = siblingsOf(layout, path);
+  if (!s) return undefined;
+  let sum = 0;
+  for (let i = 0; i < s.list.length; i++) {
+    if (i === s.at) continue;
+    const size = s.list[i].size;
+    if (typeof size !== 'number') return undefined;
+    sum += size;
+  }
+  return sum;
+}
+
+/** True when the strip leaf has a size and it is less than the sum of its siblings (it takes under half of its split). */
+export function isSmall(layout: EditorLayout, path: number[]): boolean {
+  const size = leafSize(layout, path);
+  const others = siblingSum(layout, path);
+  return size !== undefined && others !== undefined && size < others;
+}
+
+/**
+ * A NEW layout with the strip leaf px larger and its nearest sibling (the next one, or the previous when the strip is last)
+ * px smaller. Null when a size is missing or the sibling is smaller than px. The input is not changed.
+ */
+export function growLeaf(layout: EditorLayout, path: number[], px: number): EditorLayout | null {
+  const s = siblingsOf(layout, path);
+  if (!s || s.list.length < 2) return null;
+  const copy = JSON.parse(JSON.stringify(layout)) as EditorLayout;
+  const c = siblingsOf(copy, path)!;
+  const other = c.at + 1 < c.list.length ? c.list[c.at + 1] : c.list[c.at - 1];
+  const mine = c.list[c.at];
+  if (typeof mine.size !== 'number' || typeof other.size !== 'number' || other.size < px) return null;
+  mine.size += px;
+  other.size -= px;
+  return copy;
+}

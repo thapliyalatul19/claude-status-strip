@@ -112,21 +112,21 @@ async function t(name, f) {
     const s = setup();
     s.fire(false); await flush();
     ran.length = 0;
-    script.layout = { orientation: 1, groups: [{ size: 300 }, { size: 300 }, { size: 400 }] }; // shape changed
+    script.layout = { orientation: 1, groups: [{ size: 10 }, { size: 800 }, { size: 10 }] }; // shape changed, strip expanded
     s.p.noteInput();
     s.panel.active = true;
     // the steps make the strip's group small; the fake leaves the panel active so the loop runs to its end
     const origExec = vscode.commands.executeCommand;
     vscode.commands.executeCommand = async (c, a) => {
-      if (c === 'workbench.action.decreaseViewHeight') { ran.push({ c }); return; }
-      if (c === 'workbench.action.focusPreviousGroup') { script.layout = { orientation: 1, groups: [{ size: 500 }, { size: 40 }, { size: 400 }] }; }
+      if (c === 'workbench.action.decreaseViewHeight') { ran.push({ c }); script.layout = { orientation: 1, groups: [{ size: 500 }, { size: 35 }, { size: 400 }] }; return; }
       return origExec(c, a);
     };
     try {
       await s.p.restoreLayout();
     } finally { vscode.commands.executeCommand = origExec; }
-    assert.strictEqual(count('vscode.setEditorLayout'), 0);
+    // the steps ran in full; the one layout call is the small lift above the minimum, not the stored layout
     assert.strictEqual(count('workbench.action.decreaseViewHeight'), 30);
+    assert.strictEqual(count('vscode.setEditorLayout'), 1);
     // Next click: the stored layout is the new 3-group one.
     ran.length = 0;
     s.advance(3000);
@@ -152,7 +152,7 @@ async function t(name, f) {
 
   await t('(f) going inactive: strip leaf at 60 px is stored, at 500 px is not', async () => {
     const s = setup();
-    script.layout = small(500);
+    script.layout = { orientation: 1, groups: [{ size: 300 }, { size: 500 }] }; // the strip takes over half of its split
     s.fire(false); await flush();
     script.layout = big();
     s.p.noteInput(); s.panel.active = true; ran.length = 0;

@@ -4,10 +4,13 @@ import { GAUGE_CSS, GAUGE_JS } from './gauges';
 import { FIT_JS } from './fit';
 import { resetClock } from './resetClock';
 import type { AddonChipState } from './api';
-import { stripLeaf, leafSize, sameShape, type EditorLayout } from './layoutMath';
+import { stripLeaf, leafSize, sameShape, isSmall, growLeaf, type EditorLayout } from './layoutMath';
 
-/** A strip group at most this tall (pixels) counts as the small layout worth remembering. */
-const SMALL_GROUP_PX = 160;
+/**
+ * After the shrink steps the strip is given this many pixels more than its minimum. VS Code expands an editor group that
+ * sits exactly at its minimum size when the group is clicked, so the strip must never rest at the minimum.
+ */
+const ABOVE_MIN_PX = 6;
 
 /**
  * Which add-on chips are drawn, and where. `list` is sorted highest priority first; the last `hidden` are dropped whatever
@@ -75,6 +78,8 @@ export class StripViewProvider {
   runNow: (f: () => void) => void = (f) => f();
   /** The last editor layout seen with the strip's group small. */
   private goodLayout: EditorLayout | null = null;
+  /** The size the strip's group had at the end of the shrink steps (its minimum), once known. */
+  private minPx: number | undefined;
 
   constructor(private readonly host: Host) {}
 
@@ -100,15 +105,41 @@ export class StripViewProvider {
     }
   }
 
-  /** Remember the current layout when the strip's own group is small. Never throws. */
+  /**
+   * Remember the current layout when the strip's own group is small (under half of its split). A layout with the strip at
+   * its minimum is never kept: VS Code expands a group at its minimum when it is clicked, so that layout would not stay small.
+   * Never throws.
+   */
   private async rememberIfSmall(): Promise<void> {
     try {
       const p = this.host.panel;
       const layout = await this.readLayout();
       if (!p || !layout || p.viewColumn === undefined) return;
       const path = stripLeaf(layout, p.viewColumn);
-      const size = path ? leafSize(layout, path) : undefined;
-      if (size !== undefined && size <= SMALL_GROUP_PX) this.goodLayout = layout;
+      if (!path || !isSmall(layout, path)) return;
+      const size = leafSize(layout, path);
+      if (size !== undefined && (this.minPx === undefined || size > this.minPx)) this.goodLayout = layout;
+    } catch {
+      /* best-effort */
+    }
+  }
+
+  /**
+   * Called after the shrink steps, when the strip's group is at its minimum: note that size, then give the group a few
+   * pixels more. At exactly its minimum VS Code expands a group when it is clicked, a few pixels above it the group stays put.
+   * Skipped quietly when the layout cannot be read or set.
+   */
+  private async liftAboveMinimum(): Promise<void> {
+    try {
+      const p = this.host.panel;
+      const layout = await this.readLayout();
+      if (!p || !layout || p.viewColumn === undefined) return;
+      const path = stripLeaf(layout, p.viewColumn);
+      if (!path) return;
+      const size = leafSize(layout, path);
+      if (size !== undefined) this.minPx = size;
+      const lifted = growLeaf(layout, path, ABOVE_MIN_PX);
+      if (lifted) await vscode.commands.executeCommand('vscode.setEditorLayout', lifted);
     } catch {
       /* best-effort */
     }
@@ -121,6 +152,9 @@ export class StripViewProvider {
    * Rule: if the user clicked in the strip in the last 10 s, the shrink always runs (no quiet time, no per-minute cap),
    * and that click is used up once the shrink starts. Without a click, a shrink waits 2 s after our last one and runs at
    * most 3 times a minute, so our own resize can never loop. A click that arrives during a shrink gets one more shrink.
+   * A strip that is already small (for example one the user just dragged) is left alone and its size is kept. After the
+   * single steps the strip is lifted a few pixels above its minimum, because VS Code expands a group at its minimum when
+   * it is clicked.
    */
   async restoreLayout(retry = false): Promise<void> {
     const p = this.host.panel;
@@ -136,29 +170,39 @@ export class StripViewProvider {
     if (user) this.token.consume();
     try {
       let done = false;
+      const now = await this.readLayout();
+      const path = now && p.viewColumn !== undefined ? stripLeaf(now, p.viewColumn) : null;
+      if (now && path && isSmall(now, path)) {
+        const size = leafSize(now, path);
+        if (size !== undefined && (this.minPx === undefined || size > this.minPx)) {
+          // Not expanded (or dragged to a new size): keep it as it is.
+          this.goodLayout = now;
+          done = true;
+        }
+      }
       const good = this.goodLayout;
-      if (good) {
-        const now = await this.readLayout();
-        if (now && sameShape(good, now)) {
-          try {
-            await vscode.commands.executeCommand('vscode.setEditorLayout', good);
-            done = true;
-          } catch {
-            /* fall back to the steps */
-          }
+      if (!done && good && now && sameShape(good, now)) {
+        try {
+          await vscode.commands.executeCommand('vscode.setEditorLayout', good);
+          done = true;
+        } catch {
+          /* fall back to the steps */
         }
       }
       if (!done) {
+        let finished = true;
         for (let i = 0; i < 30; i++) {
           // Stop the moment the strip is no longer the active group: decreaseViewHeight acts on the
           // ACTIVE group, so a step after focus moved would shrink the chat and grow the strip.
-          if (!p.active) break;
+          if (!p.active) { finished = false; break; }
           try {
             await vscode.commands.executeCommand('workbench.action.decreaseViewHeight');
           } catch {
+            finished = false;
             break;
           }
         }
+        if (finished) await this.liftAboveMinimum();
       }
       try {
         await vscode.commands.executeCommand('workbench.action.focusPreviousGroup');
@@ -187,7 +231,8 @@ export class StripViewProvider {
     if (this.lastState) panel.webview.postMessage({ type: 'state', data: this.lastState });
     // ONE listener per panel. When it becomes active, shrink its group and hand focus back to the chat: at once when a click
     // is waiting (no pause, so the strip does not sit over the chat), after 300 ms otherwise. When it stops being active,
-    // remember its layout if the strip is small (this catches a size the user dragged).
+    // remember its layout if the strip is small (this catches a size the user dragged). The strip rests a few pixels above
+    // its minimum size, because VS Code expands a group that is exactly at its minimum when it is clicked.
     const tagged = panel as unknown as { __stripShrinkSub?: vscode.Disposable };
     tagged.__stripShrinkSub?.dispose();
     tagged.__stripShrinkSub = panel.onDidChangeViewState((e) => {
@@ -256,6 +301,8 @@ export class StripViewProvider {
         break;
       }
     }
+    // Leave the strip a few pixels above its minimum: at the minimum, VS Code expands it when it is clicked.
+    await this.liftAboveMinimum();
     await this.rememberIfSmall();
     try {
       await vscode.commands.executeCommand(where === 'below' ? 'workbench.action.focusAboveGroup' : 'workbench.action.focusBelowGroup');
