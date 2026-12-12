@@ -14,8 +14,13 @@ import { stripLeaf, leafSize, sameShape, isSmall, growLeaf, siblingSum, type Edi
  */
 const ABOVE_MIN_PX = 6;
 
-/** A restored pane that came back large is set to this share of its split (VS Code keeps it at its minimum if that is more). */
+/**
+ * A restored pane that came back large is set to this share of its split, but never under RESTORE_MIN_PX (so it is above
+ * the group minimum, where a click does not expand it) and never over RESTORE_MAX_PX.
+ */
 const RESTORE_SHARE = 0.08;
+const RESTORE_MIN_PX = 60;
+const RESTORE_MAX_PX = 90;
 /** The first look at a restored pane after this many ms, then up to RESTORE_TRIES more, RESTORE_GAP_MS apart. */
 const RESTORE_FIRST_MS = 1000;
 const RESTORE_GAP_MS = 2100; // longer than the 2 s quiet time of the shrink guard
@@ -272,7 +277,7 @@ export class StripViewProvider {
           const size = leafSize(layout, path);
           const others = siblingSum(layout, path);
           if (size === undefined || others === undefined) return true;
-          const want = Math.max(1, Math.round((size + others) * RESTORE_SHARE));
+          const want = Math.min(RESTORE_MAX_PX, Math.max(RESTORE_MIN_PX, Math.round((size + others) * RESTORE_SHARE)));
           target = size > want ? growLeaf(layout, path, want - size) : null;
         }
         if (target) await vscode.commands.executeCommand('vscode.setEditorLayout', target);

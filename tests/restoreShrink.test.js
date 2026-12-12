@@ -132,3 +132,13 @@ test('the one-shrink-at-a-time guard is kept: a running shrink makes the look wa
   await s.runTimers();
   assert.strictEqual(names().filter((c) => c === 'vscode.setEditorLayout').length, 1);
 });
+
+test('the restored size is between 60 and 90 px whatever the window height', async () => {
+  for (const [chat, strip] of [[100, 823], [200, 1500], [40, 150]]) {
+    const s = setup({ layout: { orientation: 1, groups: [{ size: chat }, { size: strip }] } });
+    s.adopt();
+    await s.runTimers();
+    const got = sizeOf(script.layout, 1);
+    assert.ok(got >= 60 && got <= 90, chat + '/' + strip + ' -> ' + got);
+  }
+});

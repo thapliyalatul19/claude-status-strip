@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.11
+
+- The Update chip answers the click at once: it reads "Updating to x.y.z..." as soon as it is clicked, then "Updating to x.y.z: starting..." once VS Code has installed the build. A second click while it works does nothing.
+- Each update step is written to the "Claude Status Strip" output channel with the time: click, install command sent and returned, swap start, installed folder found, new version started.
+- A faster start of the new version, measured in a test window: from the end of the install command to the new version running took 71 to 75 ms (3 runs), and 650 to 710 ms from the click. If VS Code's install command returns a moment before its folder is complete, the strip looks again, up to 10 times, 500 ms apart, before it says the new version starts at the next open.
+- A strip pane above or below the chat that VS Code brings back after a window start with its editor group large is made small once, without taking focus from the chat. Before, it stayed large until it was clicked.
+- New setting `claudeStatusStrip.heartbeatFolder` (empty = off, nothing is written). With a folder named, each window writes `<process id>-claude-status-strip.json` there every 30 seconds (extension name, shell and core versions, process id, session id, time) and removes it when the strip stops.
+- Note: the click feedback is in the part of the strip that starts with the window. A window that updates in place to 0.4.11 gets it at its next start; the other changes are in the part that an in-place update swaps and work at once.
+
 ## 0.4.10
 
 - No change in behaviour: a build to check that an update loads in place while a chat is running.
