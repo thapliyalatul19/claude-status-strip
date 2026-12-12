@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.10
+
+- No change in behaviour: a build to check that an update loads in place while a chat is running.
+
 ## 0.4.9
 
 - Add-on chips can be drawn as buttons: filled when on, outlined when off, dashed when empty.
