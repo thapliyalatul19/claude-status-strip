@@ -147,6 +147,33 @@ async function t(name, f) {
     assert.strictEqual(count('vscode.setEditorLayout'), 0);
   });
 
+  await t('(h) adopted panel, minimum unknown: steps run, one setEditorLayout with the strip at 41, minimum learned', async () => {
+    const s = setup();
+    assert.strictEqual(s.p.minPx, undefined);
+    s.p.goodLayout = lay(35, 803);
+    script.layout = lay(823, 15);
+    s.p.noteInput();
+    await flush();
+    assert.ok(count('workbench.action.decreaseViewHeight') >= 1, 'steps ran');
+    const sets = ran.filter((r) => r.c === 'vscode.setEditorLayout');
+    assert.strictEqual(sets.length, 1);
+    assert.strictEqual(sets[0].arg.groups[0].size, 41);
+    assert.ok(names().indexOf('vscode.setEditorLayout') > names().lastIndexOf('workbench.action.decreaseViewHeight'), 'set after the steps');
+    assert.strictEqual(s.p.minPx, 35);
+
+    // (i) the minimum is known now: a second expand uses the stored layout, no steps
+    s.p.goodLayout = lay(41, 797);
+    ran.length = 0;
+    script.layout = lay(823, 15);
+    s.advance(3000);
+    s.p.noteInput();
+    await flush();
+    const sets2 = ran.filter((r) => r.c === 'vscode.setEditorLayout');
+    assert.strictEqual(sets2.length, 1);
+    assert.strictEqual(sets2[0].arg.groups[0].size, 41);
+    assert.strictEqual(count('workbench.action.decreaseViewHeight'), 0);
+  });
+
   console.log(`aboveMinimum: ${n - failed}/${n} passed`);
   process.exit(failed ? 1 : 0);
 })();

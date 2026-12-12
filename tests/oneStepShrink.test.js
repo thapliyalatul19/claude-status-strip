@@ -70,6 +70,7 @@ async function t(name, f) {
 (async () => {
   await t('(a) stored layout, same shape, click pending: one setEditorLayout, no steps, no delay, focus after', async () => {
     const s = setup();
+    s.p.minPx = 30; // the minimum is known, so the stored layout is used
     // Learn the good layout: the panel goes inactive while small.
     s.fire(false);
     await flush();
@@ -88,6 +89,7 @@ async function t(name, f) {
 
   await t('(b) noteInput while the panel is already active: a restore runs at once', async () => {
     const s = setup();
+    s.p.minPx = 30;
     s.fire(false); await flush();
     ran.length = 0;
     script.layout = big();
@@ -152,6 +154,7 @@ async function t(name, f) {
 
   await t('(f) going inactive: strip leaf at 60 px is stored, at 500 px is not', async () => {
     const s = setup();
+    s.p.minPx = 30;
     script.layout = { orientation: 1, groups: [{ size: 300 }, { size: 500 }] }; // the strip takes over half of its split
     s.fire(false); await flush();
     script.layout = big();
@@ -159,6 +162,7 @@ async function t(name, f) {
     await s.p.restoreLayout();
     assert.strictEqual(count('vscode.setEditorLayout'), 0, '500 px was not stored');
     const s2 = setup();
+    s2.p.minPx = 30;
     script.layout = small(60);
     s2.fire(false); await flush();
     script.layout = big();

@@ -154,7 +154,8 @@ export class StripViewProvider {
    * most 3 times a minute, so our own resize can never loop. A click that arrives during a shrink gets one more shrink.
    * A strip that is already small (for example one the user just dragged) is left alone and its size is kept. After the
    * single steps the strip is lifted a few pixels above its minimum, because VS Code expands a group at its minimum when
-   * it is clicked.
+   * it is clicked. While the minimum is still unknown (a strip pane VS Code brought back after a reload), the stored layout is
+   * not used: the single steps run once so the minimum is learned and the strip is lifted.
    */
   async restoreLayout(retry = false): Promise<void> {
     const p = this.host.panel;
@@ -181,7 +182,7 @@ export class StripViewProvider {
         }
       }
       const good = this.goodLayout;
-      if (!done && good && now && sameShape(good, now)) {
+      if (!done && this.minPx !== undefined && good && now && sameShape(good, now)) {
         try {
           await vscode.commands.executeCommand('vscode.setEditorLayout', good);
           done = true;
