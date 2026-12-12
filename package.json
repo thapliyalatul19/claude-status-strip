@@ -2,7 +2,7 @@
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
 	"description": "Claude Code usage limits, reset countdowns and remaining context in VS Code. Unofficial, not affiliated with Anthropic.",
-	"version": "0.4.10",
+	"version": "0.4.11",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
@@ -137,6 +137,12 @@
 					"default": "",
 					"scope": "machine",
 					"description": "A folder that holds newer builds of this extension (files named claude-status-strip-x.y.z.vsix). When one is newer than the installed version the strip shows an 'Update to x.y.z' chip; one click installs it into this VS Code profile and starts it at once, with no window reload. Empty = off: nothing is scanned."
+				},
+				"claudeStatusStrip.heartbeatFolder": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"description": "A folder where each VS Code window writes a small file named <process id>-claude-status-strip.json every 30 seconds, so another tool can see that the strip is running and which version. The file holds the extension name, the two versions, the process id, the session id and the time; nothing else. It is removed when the strip stops. Empty = off: nothing is written."
 				},
 				"claudeStatusStrip.update.allowPrerelease": {
 					"type": "boolean",

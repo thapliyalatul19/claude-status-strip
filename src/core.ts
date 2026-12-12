@@ -25,6 +25,7 @@ import { NO_READING, fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoint
 import { installScript, statusLineSnippet } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
 import { startLook } from './look';
+import { startHeartbeat, ownVersion } from './heartbeat';
 
 /**
  * Reads usage numbers and paints them. The default source is the file bin/status-strip-statusline.js
@@ -267,14 +268,25 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   subs.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('claudeStatusStrip')) { watchUsage(); refresh(); }
+      if (e.affectsConfiguration('claudeStatusStrip.heartbeatFolder')) heartbeat?.beat();
     })
   );
   refresh();
+  // Off unless claudeStatusStrip.heartbeatFolder names a folder (heartbeat.ts).
+  const shellVersion = (context.extension?.packageJSON as { version?: unknown } | undefined)?.version;
+  const heartbeat = startHeartbeat({
+    folder: () => { const f = cfg<string>('heartbeatFolder', ''); return typeof f === 'string' ? f : ''; },
+    shellVersion: typeof shellVersion === 'string' ? shellVersion : '',
+    coreVersion: ownVersion(__dirname),
+    sessionId: typeof vscode.env?.sessionId === 'string' ? vscode.env.sessionId : ''
+  });
+  subs.push(heartbeat);
 
   return {
     dispose: () => { for (const d of subs) d.dispose(); },
     viewAdded: (v) => { strip.adoptView(v); look.post(v.webview); },
-    panelAdded: (p) => { strip.adoptPanel(p); look.post(p.webview); },
+    // Called for a pane VS Code brought back after a window start: if its group came back large, it is shrunk once.
+    panelAdded: (p) => { strip.adoptPanel(p, true); look.post(p.webview); },
     onMessage,
     command: (id) => void command(id)
   };

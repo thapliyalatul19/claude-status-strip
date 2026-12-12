@@ -164,7 +164,15 @@ export interface UpdateDeps {
   clearInterval?: (t: unknown) => void;
   setTimeout?: (f: () => void, ms: number) => unknown;
   clearTimeout?: (t: unknown) => void;
+  /** Wait between looks for the installed folder. Replaceable in tests. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Milliseconds clock for the log lines. Replaceable in tests. */
+  now?: () => Date;
 }
+
+/** How often and how long the installed folder is looked for after the install command returns. */
+const FIND_TRIES = 10;
+const FIND_GAP_MS = 500;
 
 /**
  * The Update chip. With claudeStatusStrip.update.folder empty nothing runs. Otherwise the folder is scanned now, every
@@ -184,6 +192,10 @@ export function startUpdates(deps: UpdateDeps): vscode.Disposable {
   let note: { text: string; tooltip: string; timer?: unknown } | null = null;
   let noteChip: vscode.Disposable | undefined;
   let installing: string | null = null;
+  /** What the chip says after "Updating to x.y.z": '...' while the install command runs, ': starting...' after it returned. */
+  let stage = '...';
+  const sleep = deps.sleep || ((ms: number) => new Promise<void>((r) => void setTimeout(r, ms)));
+  const stamp = (line: string): void => deps.log((deps.now ? deps.now() : new Date()).toISOString() + ' update: ' + line);
   let liveVersion = deps.packageJSON.version;
   let disposed = false;
 
@@ -226,12 +238,21 @@ export function startUpdates(deps: UpdateDeps): vscode.Disposable {
     const loader = deps.loader;
     const publisher = deps.packageJSON.publisher || '';
     const startsLater = 'Version ' + version + ' is installed and starts the next time VS Code opens.';
+    stamp('swap start ' + version);
     if (!loader) { showNote('Installed ' + version + ', starts next open', startsLater); return; }
-    const folder = findInstalled(loader.root(), publisher, deps.packageJSON.name, version);
+    // The install command can return a moment before its folder is complete: look again, 10 times, 500 ms apart.
+    let folder: string | null = null;
+    for (let i = 0; i < FIND_TRIES && !disposed; i++) {
+      folder = findInstalled(loader.root(), publisher, deps.packageJSON.name, version);
+      if (folder) break;
+      if (i < FIND_TRIES - 1) await sleep(FIND_GAP_MS);
+    }
+    stamp('installed folder ' + (folder ? 'found: ' + folder : 'not found'));
     if (!folder) { showNote('Installed ' + version + ', starts next open', startsLater); return; }
     const changed = shellChanged(loader.root(), folder);
     const failure = loader.load(folder, version);
-    if (failure) { showNote('Update to ' + version + ' failed; old one runs', failure); return; }
+    if (failure) { stamp('core ' + version + ' failed to start: ' + failure); showNote('Update to ' + version + ' failed; old one runs', failure); return; }
+    stamp('core ' + version + ' started');
     liveVersion = version;
     // The check compares against the new version from now on, so no second chip for it.
     begin();
@@ -257,12 +278,17 @@ export function startUpdates(deps: UpdateDeps): vscode.Disposable {
       priority: 1000,
       placement: 'start',
       render: () => installing
-        ? { text: 'Updating to ' + installing + '...', tooltip: 'Installing, then starting the new version.', severity: 'warn' }
+        ? { text: stage === '...' ? 'Updating to ' + installing + '...' : 'Updating to ' + installing + stage, tooltip: 'Installing, then starting the new version.', severity: 'warn' }
         : shown ? { text: 'Update to ' + shown.version, tooltip: 'Installs ' + shown.file + ' into this VS Code profile and starts it at once, with no window reload. ' + SLOW_WAY_HINT, severity: 'warn' } : null,
       onClick: async () => {
-        if (!check || installing) return;
+        if (!check || installing || !shown) return;
+        // Before anything is awaited: the chip changes on the click itself, and a second click finds `installing` set.
+        installing = shown.version;
+        stage = '...';
+        stamp('click: update to ' + installing);
+        deps.registry.changed();
         const r = await check.apply();
-        if (r && !r.ok) { installing = null; deps.registry.changed(); void vscode.window.showWarningMessage(r.message); }
+        if (r && !r.ok) { stamp('update failed: ' + r.message); installing = null; deps.registry.changed(); void vscode.window.showWarningMessage(r.message); }
       }
     });
   };
@@ -279,15 +305,24 @@ export function startUpdates(deps: UpdateDeps): vscode.Disposable {
       allowPrerelease,
       log: deps.log,
       install: async (file: string) => {
-        installing = shown ? shown.version : '';
+        if (!installing) installing = shown ? shown.version : '';
         deps.registry.changed();
+        stamp('install command sent: ' + file);
         await vscode.commands.executeCommand('workbench.extensions.installExtension', vscode.Uri.file(file));
+        stage = ': starting...';
+        stamp('install command returned');
+        deps.registry.changed();
       },
       // The module's second step. It swaps the core in place; it never reloads the window.
       reload: async () => {
         const version = installing || '';
-        installing = null;
-        await doSwap(version);
+        try {
+          await doSwap(version);
+        } finally {
+          installing = null;
+          stage = '...';
+          deps.registry.changed();
+        }
       }
     });
     scan();

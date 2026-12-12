@@ -129,7 +129,8 @@ function withBuild(o, version, { shell = 'a', fields, install: doInstall = true,
     setInterval: (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; },
     clearInterval: (t) => { t.cleared = true; },
     setTimeout: (fn, ms) => { const t = { fn, ms, cleared: false }; notes.push(t); return t; },
-    clearTimeout: (t) => { t.cleared = true; }
+    clearTimeout: (t) => { t.cleared = true; },
+    sleep: async () => undefined
   });
   const finish = () => { upd.dispose(); o.loader.dispose(); o.registry.dispose(); };
   return { dir, timers, notes, upd, finish };
