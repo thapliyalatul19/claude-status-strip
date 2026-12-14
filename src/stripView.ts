@@ -6,13 +6,25 @@ import { GAUGE_CSS, GAUGE_JS } from './gauges';
 import { FIT_JS } from './fit';
 import { resetClock } from './resetClock';
 import type { AddonChipState } from './api';
-import { stripLeaf, leafSize, sameShape, isSmall, growLeaf, type EditorLayout } from './layoutMath';
+import { stripLeaf, leafSize, sameShape, isSmall, growLeaf, siblingSum, type EditorLayout } from './layoutMath';
 
 /**
  * After the shrink steps the strip is given this many pixels more than its minimum. VS Code expands an editor group that
  * sits exactly at its minimum size when the group is clicked, so the strip must never rest at the minimum.
  */
 const ABOVE_MIN_PX = 6;
+
+/**
+ * A restored pane that came back large is set to this share of its split, but never under RESTORE_MIN_PX (so it is above
+ * the group minimum, where a click does not expand it) and never over RESTORE_MAX_PX.
+ */
+const RESTORE_SHARE = 0.08;
+const RESTORE_MIN_PX = 60;
+const RESTORE_MAX_PX = 90;
+/** The first look at a restored pane after this many ms, then up to RESTORE_TRIES more, RESTORE_GAP_MS apart. */
+const RESTORE_FIRST_MS = 1000;
+const RESTORE_GAP_MS = 2100; // longer than the 2 s quiet time of the shrink guard
+const RESTORE_TRIES = 6;
 
 /**
  * Which add-on chips are drawn, and where. `list` is sorted highest priority first; the last `hidden` are dropped whatever
@@ -94,6 +106,8 @@ export class StripViewProvider {
   private goodLayout: EditorLayout | null = null;
   /** The size the strip's group had at the end of the shrink steps (its minimum), once known. */
   private minPx: number | undefined;
+  /** Panels VS Code brought back after a window start whose group has not been looked at yet. */
+  private readonly restorePending = new WeakSet<object>();
 
   constructor(private readonly host: Host) {}
 
@@ -234,13 +248,67 @@ export class StripViewProvider {
     }
   }
 
+  /**
+   * A pane VS Code brought back after a window start can come back with its group large (it was large when the window
+   * closed), and restoreLayout does nothing for a pane that is not active. This looks at the group once: when it is not
+   * small it is made small with one setEditorLayout call, which moves no focus, so the chat keeps it. Returns true when the
+   * look is finished (done, or nothing to do) and false when it should be tried again (pane not on screen, layout not ready,
+   * or another shrink running). Never throws.
+   */
+  private async shrinkRestored(panel: vscode.WebviewPanel): Promise<boolean> {
+    try {
+      if (this.host.panel !== panel) return true;
+      // An active pane takes the normal click path.
+      if (panel.active) { await this.restoreLayout(); return true; }
+      // A hidden tab shares its group with other tabs: its group is not the strip's own.
+      if (!panel.visible || panel.viewColumn === undefined) return false;
+      const guard = sharedGuard();
+      const d = guard.begin(this.clock(), false);
+      if (!d.ok) return false;
+      try {
+        const layout = await this.readLayout();
+        const path = layout ? stripLeaf(layout, panel.viewColumn) : null;
+        if (!layout || !path) return false;
+        if (isSmall(layout, path)) return true;
+        const good = this.goodLayout;
+        let target: EditorLayout | null = null;
+        if (this.minPx !== undefined && good && sameShape(good, layout)) target = good;
+        if (!target) {
+          const size = leafSize(layout, path);
+          const others = siblingSum(layout, path);
+          if (size === undefined || others === undefined) return true;
+          const want = Math.min(RESTORE_MAX_PX, Math.max(RESTORE_MIN_PX, Math.round((size + others) * RESTORE_SHARE)));
+          target = size > want ? growLeaf(layout, path, want - size) : null;
+        }
+        if (target) await vscode.commands.executeCommand('vscode.setEditorLayout', target);
+        return true;
+      } finally {
+        guard.end(this.clock());
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  /** Look at a restored pane's group: now-ish, then again a few times while the window finishes laying out. */
+  private lookAtRestored(panel: vscode.WebviewPanel, attempt: number): void {
+    if (!this.restorePending.has(panel)) return;
+    this.schedule(() => {
+      if (!this.restorePending.has(panel)) return;
+      void this.shrinkRestored(panel).then((done) => {
+        if (done) this.restorePending.delete(panel);
+        else if (attempt < RESTORE_TRIES) this.lookAtRestored(panel, attempt + 1);
+      });
+    }, attempt === 0 ? RESTORE_FIRST_MS : RESTORE_GAP_MS);
+  }
+
   adoptView(view: vscode.WebviewView): void {
     view.webview.options = { enableScripts: true };
     view.webview.html = this.html(false);
     if (this.lastState) view.webview.postMessage({ type: 'state', data: this.lastState });
   }
 
-  adoptPanel(panel: vscode.WebviewPanel): void {
+  adoptPanel(panel: vscode.WebviewPanel, restored = false): void {
     panel.title = panelTitle();
     panel.webview.options = { enableScripts: true };
     panel.webview.html = this.html(true);
@@ -252,6 +320,8 @@ export class StripViewProvider {
     const tagged = panel as unknown as { __stripShrinkSub?: vscode.Disposable };
     tagged.__stripShrinkSub?.dispose();
     tagged.__stripShrinkSub = panel.onDidChangeViewState((e) => {
+      // A restored pane that was not on screen at the window start is looked at when it first shows.
+      if (e.webviewPanel.visible && !e.webviewPanel.active && this.restorePending.has(panel)) this.lookAtRestored(panel, RESTORE_TRIES);
       if (e.webviewPanel.active) {
         if (this.token.pending(this.clock())) this.runNow(() => void this.restoreLayout());
         else this.schedule(() => void this.restoreLayout(), 300);
@@ -259,6 +329,10 @@ export class StripViewProvider {
         void this.rememberIfSmall();
       }
     });
+    if (restored) {
+      this.restorePending.add(panel);
+      this.lookAtRestored(panel, 0);
+    }
   }
 
   /** Manual only: open the strip as an editor pane in a new group above or below the chat; an open pane is moved there. */

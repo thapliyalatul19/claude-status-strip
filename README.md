@@ -122,6 +122,7 @@ The strip makes no network call for either file.
 Both are off until you set a path. All three settings apply to this machine only.
 
 - `claudeStatusStrip.update.folder`: a folder that holds newer builds named `claude-status-strip-x.y.z.vsix`. When one is newer than the installed version, an **Update to x.y.z** chip appears; one click installs it into this VS Code profile and starts it at once. The window is not reloaded, so chats in it keep running. Empty = no scan. A window still running 0.4.7 or older uses that version's Update chip, which reloads the window; when you first move to 0.4.8 or later, run **Developer: Restart Extensions** once in each window (or restart VS Code) before you click Update.
+- `claudeStatusStrip.heartbeatFolder`: a folder where each VS Code window writes `<process id>-claude-status-strip.json` every 30 seconds (extension name, shell and core versions, process id, session id, time) so another tool can tell that the strip runs and which version. Off by default: empty means nothing is written. The file is removed when the strip stops.
 - `claudeStatusStrip.update.allowPrerelease`: also offer builds with a tag, such as `0.5.0-beta.1`.
 - `claudeStatusStrip.lookFile`: the full path of a JSON file with chip colours and a few labels, read again whenever it changes, with no reload. The file format and the list of tokens are in [docs/look-file.md](docs/look-file.md).
 
