@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.12
+
+- No change in behaviour. The code is the same as 0.4.11; only the store page changed.
+- New README in the Marketplace order: what it does, features, what it shows, getting started, privacy, requirements, settings, limitations. The privacy section now lists every file read and written, the one process-list command, and that the only web action is opening the usage page in your browser.
+- New pictures in `images/v2/`, taken at twice the pixel size so the text stays readable on the store page: the strip and status bar, a labelled strip, four states, three Context chip levels, bars and rings, the hover and the menu, plus a light-theme version. Sample data only.
+- The settings table lists all 12 settings. The window-size text names the model ids that have a built-in size.
+- Store metadata: categories AI, Visualization and Other; 20 keywords; a new description; a new banner colour.
+- The Chat Ribbon companion link is not on this page yet. It is added in the first version after Chat Ribbon is on the Marketplace, so the page never has a broken link.
+
 ## 0.4.11
 
 - The Update chip answers the click at once: it reads "Updating to x.y.z..." as soon as it is clicked, then "Updating to x.y.z: starting..." once VS Code has installed the build. A second click while it works does nothing.

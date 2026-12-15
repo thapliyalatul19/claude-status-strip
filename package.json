@@ -1,14 +1,15 @@
 {
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
-	"description": "Claude Code usage limits, reset countdowns and remaining context in VS Code. Unofficial, not affiliated with Anthropic.",
+	"description": "Claude Code 5-hour and weekly limits, reset countdowns, usage pace and context left, in VS Code. Unofficial.",
 	"version": "0.4.12",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
+	"pricing": "Free",
 	"icon": "icon.png",
 	"galleryBanner": {
-		"color": "#111827",
+		"color": "#134E4A",
 		"theme": "dark"
 	},
 	"repository": {
@@ -20,16 +21,33 @@
 	},
 	"homepage": "https://github.com/thapliyalatul19/claude-status-strip#readme",
 	"keywords": [
+		"claude",
 		"claude code",
-		"usage",
+		"anthropic",
+		"claude usage",
+		"usage monitor",
+		"usage limits",
+		"rate limits",
 		"quota",
+		"5-hour limit",
+		"weekly limit",
+		"reset countdown",
+		"usage pace",
 		"context window",
-		"status bar"
+		"context usage",
+		"context left",
+		"status bar",
+		"usage meter",
+		"token usage",
+		"developer productivity",
+		"ai coding"
 	],
 	"engines": {
 		"vscode": "^1.90.0"
 	},
 	"categories": [
+		"AI",
+		"Visualization",
 		"Other"
 	],
 	"main": "./out/extension.js",

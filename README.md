@@ -1,30 +1,42 @@
 # Status Strip for Claude Code
 
-**Know your limits.**
+**Stay ahead of your Claude Code usage limits.**
 
-See your Claude Code usage, reset countdowns and remaining context at a glance, without leaving VS Code. Status Strip shows your 5-hour and weekly usage limits and the context left in your chat, in a thin strip and in the VS Code status bar.
+Status Strip shows how much of your Claude Code 5-hour and weekly limits you have used, the time to each reset, and how much context is left in the chat you are in. It sits in a thin strip below or above the chat and in the VS Code status bar. It runs on your computer: no network requests, no login token, no telemetry.
 
-![Status Strip below the editor: 5-hour usage, weekly usage, reset countdowns and remaining context](images/hero.png)
+![The strip and the status bar item: 5-hour use 23%, weekly use 61%, reset countdowns and the context left in the chat](images/v2/hero.png)
 
-_Sample data._
+## Features
 
-## Install
+- **5-hour and weekly use, with a countdown.** The share of each limit you have used, and the time until it resets.
+- **A warning before the limit.** The number turns yellow from 85% used and red from 95%; the status bar item turns yellow and then red too.
+- **Your pace.** Bars and rings compare your use with the time passed. A `?` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets.
+- **Context left.** The Context chip shows how much context is left in the chat you are in, as a percent and in tokens.
+- **Hover for detail.** The status bar hover lists each limit with its exact reset time.
+- **Stays on your computer.** It reads local files only.
 
-Install **Status Strip for Claude Code** from the VS Code Marketplace, or download the `.vsix` from the GitHub release and run **Extensions: Install from VSIX...**.
+## Before you install
 
-## One-time setup
+The 5-hour and weekly numbers come from Claude Code's **status line**. Claude Code runs the status line in a terminal session (the `claude` command), not in the VS Code chat panel. If you only use the chat panel, the strip shows the Context chip but waits for a terminal reply before it shows usage numbers. Claude Code sends these numbers for Claude Pro and Max subscriptions.
 
-The 5-hour and weekly readings are available to Claude Pro and Max subscribers. The setup needs [Node.js](https://nodejs.org) installed, with `node` on your PATH.
+## What it shows
 
-1. Open the Command Palette (`F1`).
-2. Run **Claude Status Strip: Set up status line**.
-3. Click **Copy JSON**.
-4. Open `~/.claude/settings.json` (on Windows `%USERPROFILE%\.claude\settings.json`) and add the copied `statusLine` entry. If the file already has other settings, add the entry inside the existing `{ }` and keep the rest.
-5. Open a terminal, run `claude` and send a message. Usage numbers appear after the first reply.
+![The strip with numbered labels: 5-hour use, time to the 5-hour reset, weekly use, time to the weekly reset, context left, age of the reading](images/v2/annotated.png)
 
-Claude Code provides usage data through its terminal status line, not through the VS Code chat panel. The Context chip reads local chat data separately. The extension never edits your Claude settings file.
+![The strip in four states: normal at 23%, near the limit at 88% in yellow, limit reached at 100% in red with a mark, and back to 2% after the reset](images/v2/states.png)
 
-The copied JSON has the correct script path for your computer. It looks like this (use yours, not this example path):
+![The Context chip at 86% left in green, 20% left in yellow and 7% left in red](images/v2/context.png)
+
+![Bars and rings: the weekly gauge is red because 61% is used when 40% of the week has passed](images/v2/pace.png)
+
+## Getting started
+
+1. Install **Status Strip for Claude Code** (`thapliyalatul19.claude-status-strip`) from the Extensions view.
+2. Press `F1` and run **Claude Status Strip: Set up status line**, then click **Copy JSON**.
+3. Open `~/.claude/settings.json` (on Windows `%USERPROFILE%\.claude\settings.json`) and add the copied `statusLine` entry inside the outer `{ }`. Keep your other settings. The extension never edits this file for you.
+4. Open a terminal, run `claude` and send a message. The usage numbers appear after the first reply.
+
+The setup needs [Node.js](https://nodejs.org) with `node` on your PATH. The copied JSON has the right script path for your computer. It looks like this (use yours, not this example path):
 
 ```json
 {
@@ -51,89 +63,65 @@ The setup command does not merge it for you. Add `--then` and your command insid
 
 </details>
 
-## Where the strip appears
+## Understanding the strip
 
-- **Below the editor:** run **Claude Status Strip: Show Strip Below the Chat**, the layout in the pictures.
+### Where it appears
+
+- **Below the editor:** run **Claude Status Strip: Show Strip Below the Chat**.
 - **Above the editor:** run **Claude Status Strip: Show Strip Above the Chat**.
-- **Sidebar:** the **Claude Status** section in Claude Code's sidebar. Without the Claude Code extension, the section is at the bottom of the Explorer.
-- **Status bar:** a compact summary, on by default.
+- **Side bar:** the **Claude Status** section in Claude Code's side bar. Without the Claude Code extension, the section is at the bottom of the Explorer.
+- **Status bar:** a short summary, on by default.
 
-![The strip below the editor in a VS Code window](images/window.png)
+![A VS Code window with the strip below the chat and the summary in the status bar](images/v2/window.png)
 
-## Features
+### Colours and marks
 
-### Usage with a countdown
-
-5-hour and weekly usage as a percent **used**, with the time to each reset.
-
-![Low use: 9% of the 5-hour limit and 31% of the week, in green](images/gauges-low.png)
-
-### Colours and warnings before the limit
+Every colour comes with the number itself, so you can read the state without the colour.
 
 | Display | Green or normal | Yellow | Orange | Red |
 |---|---|---|---|---|
 | Text gauges (default) | below 85% used | from 85% used | from 90% used | from 95% used |
-| Bars and rings | at or below pace | up to 10 points ahead | not used | more than 10 points ahead |
-| Status bar, usage | below 85% used | from 85% used | not used | from 90% used |
+| Bars and rings | at or below pace | up to 10 points ahead of pace | not used | more than 10 points ahead |
+| Status bar item | below 85% used | from 85% used | not used | from 90% used |
 | Context chip | 25% or more left | below 25% left | not used | below 10% left |
 
-Bars and rings compare your usage with the time passed: 61% of the weekly allowance used when 40% of the week has gone is ahead of pace, so the gauge is red. The status bar item shows the more severe of the usage and chip colours, and is also yellow when the reading is stale. A `?` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets.
+- Bars and rings compare use with the time passed: 61% of the week used when 40% of the week has gone is ahead of pace, so the gauge is red. When the reset time is not known, they use the text-gauge thresholds instead.
+- The `?` mark shows when your use over the last 3 hours would reach the 5-hour limit before it resets (it needs at least two readings 15 minutes apart). It also shows at 100%.
+- The status bar item takes the more severe of the usage and chip colours. It is also yellow when the reading is stale.
 
-![Near the limit: the 5-hour number turns yellow at 88%, and so does the status bar item](images/near-limit.png)
+### How fresh the numbers are
 
-### Limit reached, and back again
+- The 5-hour and weekly numbers are the ones Claude Code sent with its last terminal reply. They are not live between replies. The age of the reading is shown at the end of the strip.
+- A reading older than 30 minutes is marked **STALE** (`claudeStatusStrip.staleAfterMinutes`). With no reading yet, the gauges show a dash.
+- After a usage window resets, the strip keeps the old numbers until a new terminal reply brings the new ones.
 
-At 100% the number is red with a mark and the countdown says when you are back. After a usage window resets, the strip waits for a new reply in a terminal Claude Code session before it shows the new usage.
+### The Context chip
 
-![Limit reached: 100% in red](images/exhausted.png)
+- **Measured, not guessed:** the token count is Claude Code's own count for the latest reply in the chat file.
+- **Which chat:** the chip follows the Claude Code chat tab in front, and keeps it while you are on a code file. When no chat tab matches exactly one chat (for example a chat in the side bar), it shows the chat written last and the text ends `· last active chat`.
+- **Window unknown:** if the chip cannot tell which VS Code window a chat belongs to, it says `window unknown` instead of guessing. With `claudeStatusStrip.contextMatchWindow` off, it shows the newest chat in the workspace folder and says so.
+- **Window size:** the chip uses your setting first, then the size Claude Code reports, then a built-in size of 1,000,000 tokens for `claude-fable-5`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` and ids ending `[1m]` or `-1m`. For any other model it shows the tokens only, with `window size unknown`; set `claudeStatusStrip.contextWindowOverride`.
+- The hover lists the other Claude chats and the helper processes of this window.
 
-![After a reset: the 5-hour usage is back to a low reading with a fresh countdown](images/after-reset.png)
+![Hovering the status bar item: a table with 5-hour 23% and weekly 61%, each with its reset time](images/v2/tooltip.png)
 
-![Gauge states changing from low to the limit to after a reset](images/gauges.gif)
+![The quick menu: set up the status line, move the strip, cycle the gauge style, open the usage page](images/v2/menu.png)
 
-### Context chip
+## Privacy and security
 
-How much context is left in the chat you are in, as a percent and a number of tokens, for example Opus 86% left, 858K: about 858,000 tokens remain. The hover lists the other Claude chats and the helper processes of this VS Code window.
+- **Network:** none. The extension makes no network requests. The one web action is opening `https://claude.ai/settings/usage` in your browser when you pick it in the menu.
+- **Login token:** it does not read your Claude login token, your keychain or any credentials file, and it calls no Anthropic API.
+- **Files it reads:** its usage file `~/.claude-status-strip/usage.json` (written by the status-line script) and the optional feed file; Claude Code's small session files in `~/.claude/sessions`; only the `model` value of `~/.claude/settings.json`; and, for the chats of this window, the last 512 KiB of each chat file (for token counts) and its first 256 KiB and last 2 MiB (for the title). It keeps only numbers, model ids and titles. No message text is shown, stored or sent.
+- **Files it writes:** only its own folder `~/.claude-status-strip/`, VS Code's storage for this extension (recent 5-hour readings, for the pace mark), and the gauge style when you change it. It never writes your Claude settings. The optional heartbeat file is off by default.
+- **Programs it starts:** to match chats to windows, a short process-list command when a new chat appears, at most once every 20 seconds: PowerShell `Get-CimInstance Win32_Process` on Windows, `ps` on macOS; on Linux it reads `/proc` and starts nothing. `claudeStatusStrip.contextMatchWindow` turns this off.
+- **Telemetry:** none. The "Claude Status Strip" output channel logs errors and update steps, which can include file paths. It never logs prompt text.
 
-![The Context chip](images/chip.png)
+## Requirements
 
-![The Context chip changing](images/chip.gif)
-
-- **Which chat:** the chip follows the Claude Code chat tab in front, and keeps it while you are on a code file. When no chat tab matches exactly one chat (for example a chat in the sidebar), it shows the chat written last and the text ends `· last active chat`. Helper processes never take the chip.
-- **Window unknown:** if the system cannot say which VS Code window a chat belongs to, the chip says `window unknown` instead of guessing. With `claudeStatusStrip.contextMatchWindow` off, it shows the newest chat in the workspace folder and says so.
-- **Window size:** the chip knows the size of current Claude models (for example `claude-opus-5-5`) and of models marked `[1m]` or `-1m`. For an unknown model id it shows the tokens only, with `window size unknown`. You can set the size with `claudeStatusStrip.contextWindowOverride`.
-- It follows `/model`, is hidden when the window has no chat, and can show the share used instead (`claudeStatusStrip.contextShowUsed`).
-
-### Quick menu
-
-Set up the status line, move the strip above or below the chat, change the gauge style (text, bars, rings) or open your usage page.
-
-![The quick menu](images/menu.png)
-
-## Another tool can feed the strip
-
-Another extension can add its own chip, hover section or menu items to the strip. The API is in [docs/API.md](docs/API.md).
-Another tool can also write usage numbers to `~/.claude-status-strip/external-usage.json` (or the file named in
-`claudeStatusStrip.usageFeedFile`). The strip reads that file and the status-line file and shows the newer reading.
-The strip makes no network call for either file.
-
-## Updates and look
-
-Both are off until you set a path. All three settings apply to this machine only.
-
-- `claudeStatusStrip.update.folder`: a folder that holds newer builds named `claude-status-strip-x.y.z.vsix`. When one is newer than the installed version, an **Update to x.y.z** chip appears; one click installs it into this VS Code profile and starts it at once. The window is not reloaded, so chats in it keep running. Empty = no scan. A window still running 0.4.7 or older uses that version's Update chip, which reloads the window; when you first move to 0.4.8 or later, run **Developer: Restart Extensions** once in each window (or restart VS Code) before you click Update.
-- `claudeStatusStrip.heartbeatFolder`: a folder where each VS Code window writes `<process id>-claude-status-strip.json` every 30 seconds (extension name, shell and core versions, process id, session id, time) so another tool can tell that the strip runs and which version. Off by default: empty means nothing is written. The file is removed when the strip stops.
-- `claudeStatusStrip.update.allowPrerelease`: also offer builds with a tag, such as `0.5.0-beta.1`.
-- `claudeStatusStrip.lookFile`: the full path of a JSON file with chip colours and a few labels, read again whenever it changes, with no reload. The file format and the list of tokens are in [docs/look-file.md](docs/look-file.md).
-
-## Privacy
-
-- Runs on your computer, with **no network requests and no access to your Claude login token**.
-- Reads its usage file, Claude Code's small session files, the model name in `~/.claude/settings.json`, and parts of the chat files of this window's chats, to count tokens and find chat titles. Titles are shown in the hover. No other message text is shown, and none is stored or sent.
-- To match chats to windows it reads the list of process ids and their parents (one short system command on Windows and macOS, `/proc` on Linux) when a new chat appears. `claudeStatusStrip.contextMatchWindow` turns this off.
-- Never writes your Claude settings. Its own data is in `~/.claude-status-strip/`.
-
-Unofficial, not affiliated with Anthropic.
+- VS Code 1.90 or later, on Windows, macOS or Linux.
+- Claude Code in a terminal for the usage numbers, and Node.js for the status-line script.
+- The Claude Code extension for VS Code is optional. With it, the strip can sit in its side bar and the chip follows its chat tabs.
+- After a Claude Code update the strip can stop working until it is updated.
 
 ## Settings
 
@@ -146,6 +134,13 @@ Unofficial, not affiliated with Anthropic.
 | `claudeStatusStrip.contextWindowOverride` | `0` | Window size in tokens for the Context chip; 0 = automatic. |
 | `claudeStatusStrip.contextShowUsed` | `false` | Show the share used (`14% used`) instead of the share left. |
 | `claudeStatusStrip.contextMatchWindow` | `true` | Match each chat to its VS Code window. Off: nothing is started and the chip shows the newest chat in the workspace folder. |
+| `claudeStatusStrip.usageFeedFile` | empty | A usage file another tool writes. Empty = `~/.claude-status-strip/external-usage.json`. The strip shows the newer of this file and the status-line file. |
+| `claudeStatusStrip.update.folder` | empty (off) | A folder with newer builds named `claude-status-strip-x.y.z.vsix`. When one is newer, an **Update to x.y.z** chip installs it and starts it at once, with no window reload. |
+| `claudeStatusStrip.update.allowPrerelease` | `false` | Also offer builds with a tag, such as `0.5.0-beta.1`. |
+| `claudeStatusStrip.heartbeatFolder` | empty (off) | A folder where each window writes `<process id>-claude-status-strip.json` every 30 seconds, so another tool can see that the strip runs and which version. Removed when the strip stops. |
+| `claudeStatusStrip.lookFile` | empty (off) | A JSON file with chip colours and a few labels, read again when it changes. Format: [docs/look-file.md](docs/look-file.md). |
+
+The last four settings apply to this machine only. A window still running 0.4.7 or older uses that version's Update chip, which reloads the window; after the first move to 0.4.8 or later, run **Developer: Restart Extensions** once in each window before you click Update.
 
 ## Commands
 
@@ -158,24 +153,33 @@ Unofficial, not affiliated with Anthropic.
 | Claude Status Strip: Show Strip Below the Chat | Opens or moves the strip below the editor you are in. |
 | Claude Status Strip: Cycle Gauge Style | text, bars, rings. |
 
+## Known limitations
+
+- The usage numbers need a terminal Claude Code session; the VS Code chat panel does not run the status line.
+- Several Claude Code sessions write the same usage file; the last write wins.
+- The built-in window sizes cover the model ids listed above. Other models need `claudeStatusStrip.contextWindowOverride` for a percent.
+- On an operating system other than Windows, macOS or Linux, chats cannot be matched to windows.
+
 ## Troubleshooting
 
-- **"waiting for a terminal Claude Code reply":** send a message in a terminal Claude Code session (the `claude` command). The chat panel in VS Code does not run the status line.
-- **Usage numbers show a dash:** check that the status-line setup is done and that a terminal Claude Code session has replied.
-- **Numbers marked STALE:** no new usage reading arrived in the set time (30 minutes by default). Send a message in a terminal Claude Code session.
-- **The chip says "window unknown":** the process list could not be read. Set `claudeStatusStrip.contextMatchWindow` to `false` to use the newest chat in the folder instead.
+- **"waiting for a terminal Claude Code reply":** send a message in a terminal Claude Code session (the `claude` command).
+- **Usage numbers show a dash:** check that the status-line setup is done and that a terminal session has replied.
+- **Numbers marked STALE:** no new reading arrived in the set time. Send a message in a terminal session.
+- **The chip says "window unknown":** the process list could not be read. Set `claudeStatusStrip.contextMatchWindow` to `false`.
 - **The chip says "window size unknown":** set `claudeStatusStrip.contextWindowOverride` to your window size in tokens.
-- **Several Claude Code windows at once:** they write the same usage file; the last write wins.
-- **After a Claude Code update** the strip can stop working until it is updated.
 
-## Build from source
+## For other extensions
 
-```
-npm install
-npm test
-npx @vscode/vsce package
-```
+Another extension can add its own chip, hover section or menu items to the strip ([docs/API.md](docs/API.md)). Another tool can also write usage numbers to the feed file above; the strip makes no network call for either file.
+
+## Support
+
+Questions and bug reports: [GitHub Issues](https://github.com/thapliyalatul19/claude-status-strip/issues). To report a security problem privately, see `SECURITY.md`.
+
+To build from source: `npm install`, `npm test`, `npx @vscode/vsce package`.
 
 ## Licence
 
-Apache License 2.0. See `LICENSE` and `NOTICE`. To report a problem privately, see `SECURITY.md`.
+Apache License 2.0. See `LICENSE` and `NOTICE`.
+
+This is an independent, community-developed extension. It is not affiliated with or endorsed by Anthropic. Claude Code is named to describe compatibility.
