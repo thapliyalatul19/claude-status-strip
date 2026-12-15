@@ -100,7 +100,7 @@ Every colour comes with the number itself, so you can read the state without the
 - **Measured, not guessed:** the token count is Claude Code's own count for the latest reply in the chat file.
 - **Which chat:** the chip follows the Claude Code chat tab in front, and keeps it while you are on a code file. When no chat tab matches exactly one chat (for example a chat in the side bar), it shows the chat written last and the text ends `· last active chat`.
 - **Window unknown:** if the chip cannot tell which VS Code window a chat belongs to, it says `window unknown` instead of guessing. With `claudeStatusStrip.contextMatchWindow` off, it shows the newest chat in the workspace folder and says so.
-- **Window size:** the chip uses your setting first, then the size Claude Code reports, then a built-in size of 1,000,000 tokens for `claude-fable-5`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` and ids ending `[1m]` or `-1m`. For any other model it shows the tokens only, with `window size unknown`; set `claudeStatusStrip.contextWindowOverride`.
+- **Window size:** the chip uses your setting first, then the size Claude Code reports, then a built-in size of 1,000,000 tokens for the current Claude 5 model ids and for ids ending `[1m]` or `-1m`. For any other model it shows the tokens only, with `window size unknown`; set `claudeStatusStrip.contextWindowOverride`.
 - The hover lists the other Claude chats and the helper processes of this window.
 
 ![Hovering the status bar item: a table with 5-hour 23% and weekly 61%, each with its reset time](images/v2/tooltip.png)
@@ -157,7 +157,7 @@ The last four settings apply to this machine only. A window still running 0.4.7 
 
 - The usage numbers need a terminal Claude Code session; the VS Code chat panel does not run the status line.
 - Several Claude Code sessions write the same usage file; the last write wins.
-- The built-in window sizes cover the model ids listed above. Other models need `claudeStatusStrip.contextWindowOverride` for a percent.
+- The built-in window sizes cover only the current Claude 5 model ids and `[1m]` ids. Other models need `claudeStatusStrip.contextWindowOverride` for a percent.
 - On an operating system other than Windows, macOS or Linux, chats cannot be matched to windows.
 
 ## Troubleshooting
