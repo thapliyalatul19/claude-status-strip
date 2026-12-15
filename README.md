@@ -134,7 +134,7 @@ Every colour comes with the number itself, so you can read the state without the
 
 ![The quick menu: set up the status line, move the strip, cycle the gauge style, open the usage page](images/v2/menu.png)
 
-*The quick menu: set up the status line, move the strip, change the gauge style.*
+*The quick menu: set up the status line, move the strip, change the gauge style. Sample data.*
 
 ## Privacy and security
 
