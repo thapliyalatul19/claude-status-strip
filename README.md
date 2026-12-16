@@ -10,7 +10,7 @@
 
 Local processing · No login token access · Open source
 
-![The strip close up: 5-hour use 23% in a green bar with 3 hours 18 minutes to the reset, weekly use 46% in an amber bar with 4 days 2 hours to the reset, and Context: Sonnet 88% left, 882K](images/v4/closeup.png)
+![The strip close up: 5-hour use 23% in a green bar with 3 hours 18 minutes to the reset, weekly use 46% in an amber bar with 4 days 2 hours to the reset, and the Context chip: 88% left, 882K tokens](images/v4/closeup.png)
 
 *The strip with bars: 5-hour use 23%, resets in 3h 18m; weekly use 46%, resets in 4d 2h; 88% of the context left. The tick on each bar marks how much of that window has passed. Sample data.*
 
