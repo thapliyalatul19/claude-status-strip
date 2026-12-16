@@ -4,9 +4,11 @@
 
 Status Strip shows your Claude Code 5-hour and weekly use, the time to each reset and the context left in your chat, in a thin strip below or above the chat and in the VS Code status bar. The usage numbers come from a terminal `claude` session, not from the VS Code chat panel.
 
-![The strip and the status bar item: 5-hour use 23%, weekly use 61%, reset countdowns and the context left in the chat](images/v2/hero.png)
+![The strip with bars: 5-hour use 23% in a green bar, weekly use 46% in a yellow bar, a tick on each bar, the reset countdowns and the context left in the chat](images/v3/hero.png)
 
-*The strip and the status bar item. Sample data.*
+*The strip with bars. The tick on each bar marks how much of that window has passed. Sample data.*
+
+For bars, set `claudeStatusStrip.gaugeStyle` to `"bars"`, or run **Claude Status Strip: Cycle Gauge Style**. The default shows numbers only.
 
 Claude Code sends the usage numbers for Claude Pro and Max plans; the context number is read from your local chat file. Status Strip runs on your computer: no network requests, no login token, no telemetry, and it never edits your Claude settings file. It is unofficial and not affiliated with Anthropic.
 
@@ -19,7 +21,7 @@ Claude Code sends the usage numbers for Claude Pro and Max plans; the context nu
 - **Old readings are marked.** A reading older than 30 minutes is marked STALE, and a limit that is used up shows in red with the countdown to the reset.
 - **Your place and style.** Below or above the chat, in the side bar, or as a status bar summary; text, bars or rings, changed from the quick menu.
 
-![The strip in four states: 23% used in green, 88% in yellow, 100% in red with a mark, and 2% after the reset](images/v2/gauges.gif)
+![The strip with bars in three states: 88% used in red with a ? mark, 100% in red with the countdown to the reset, and 1% after the reset](images/v3/reset.gif)
 
 *A limit approaching, reached, and a fresh reading after the reset. Sample data.*
 
@@ -30,17 +32,25 @@ Claude Code sends the usage numbers for Claude Pro and Max plans; the context nu
 
 ## What it shows
 
-![The strip with numbered labels: 5-hour use, time to the 5-hour reset, weekly use, time to the weekly reset, context left, age of the reading](images/v2/annotated.png)
+![The strip with numbered labels: 5-hour use, the tick for time passed, time to the 5-hour reset, weekly use, time to the weekly reset, context left, age of the reading](images/v3/annotated.png)
 
 *Each part of the strip. Sample data.*
 
-![The Context chip at 86% left in green, 20% left in yellow and 7% left in red](images/v2/context.png)
+![Three strips with bars: green when use is at or under the time passed, yellow up to 10 points ahead, red more than 10 points ahead](images/v3/colours.png)
+
+*Bar colour shows pace: your use against the time passed. Sample data.*
+
+![The strip near the limit: red bars at 88% and 61%, a ? mark, and the status bar item in yellow](images/v3/near-limit.png)
+
+*Close to the limit. The ? mark shows when your recent pace would reach the 5-hour limit before it resets. Sample data.*
+
+![The Context chip at 86% left in green, 20% left in yellow and 7% left in red](images/v3/context.png)
 
 *The Context chip as the chat fills up. Sample data.*
 
-![Bars and rings: the weekly gauge is red because 61% is used when 40% of the week has passed](images/v2/pace.png)
+![The same reading as text, as bars and as rings](images/v3/gauge-styles.gif)
 
-*Bars and rings compare your use with the time passed. Sample data.*
+*Text, bars and rings show the same reading; bars and rings colour it by pace. Sample data.*
 
 ## Getting started
 
@@ -95,7 +105,7 @@ The setup command does not merge it for you. Add `--then` and your command insid
 - **Side bar:** the **Claude Status** section in Claude Code's side bar. Without the Claude Code extension, the section is at the bottom of the Explorer.
 - **Status bar:** a short summary, on by default.
 
-![A VS Code window with the strip below the chat and the summary in the status bar](images/v2/window.png)
+![A VS Code window with the strip below the chat and the summary in the status bar](images/v3/window.png)
 
 *The strip below the editor and its summary in the status bar. Sample data.*
 
@@ -128,11 +138,11 @@ Every colour comes with the number itself, so you can read the state without the
 - **Window size:** the chip uses your setting first, then the size Claude Code reports, then a built-in size of 1,000,000 tokens for the current Claude 5 model ids and for ids ending `[1m]` or `-1m`. For any other model it shows the tokens only, with `window size unknown`; set `claudeStatusStrip.contextWindowOverride`.
 - The hover lists the other Claude chats and the helper processes of this window.
 
-![Hovering the status bar item: a table with 5-hour 23% and weekly 61%, each with its reset time](images/v2/tooltip.png)
+![Hovering the status bar item: a table with 5-hour 23% and weekly 46%, each with its reset time; the strip with bars below the chat](images/v3/tooltip.png)
 
 *Hover the status bar item for the exact reset times. Sample data.*
 
-![The quick menu: set up the status line, move the strip, cycle the gauge style, open the usage page](images/v2/menu.png)
+![The quick menu: set up the status line, move the strip, cycle the gauge style, open the usage page](images/v3/menu.png)
 
 *The quick menu: set up the status line, move the strip, change the gauge style. Sample data.*
 
