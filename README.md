@@ -1,56 +1,56 @@
+<a href="https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip"><img src="images/v4/banner.png" width="100%" alt="Status Strip for Claude Code. See your Claude Code usage and remaining context. Keep track of your 5-hour and weekly usage limits, the time to each reset and the estimated context left, right in VS Code. Local processing, no login token access, open source. Right: a VS Code window with a Claude Code chat and the strip below it, showing 5-hour use 23% in a green bar, weekly use 46% in an amber bar and the context left."></a>
+
 # Status Strip for Claude Code
 
-**Stay ahead of your Claude Code usage limits.**
+**See your Claude Code usage and remaining context.** Keep track of your 5-hour and weekly usage limits, the time to each reset and the estimated context left, right in VS Code.
 
-Status Strip shows your Claude Code 5-hour and weekly use, the time to each reset and the context left in your chat, in a thin strip below or above the chat and in the VS Code status bar. The usage numbers come from a terminal `claude` session, not from the VS Code chat panel.
+**[Install from VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip)** · [View on GitHub](https://github.com/thapliyalatul19/claude-status-strip) · [Features](#features) · [Getting started](#getting-started) · [Privacy](#privacy-and-security)
 
-![The strip with bars: 5-hour use 23% in a green bar, weekly use 46% in a yellow bar, a tick on each bar, the reset countdowns and the context left in the chat](images/v3/hero.png)
+[![Marketplace version](https://vsmarketplacebadges.dev/version-short/thapliyalatul19.claude-status-strip.png)](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip) [![VS Code 1.90 or later](https://img.shields.io/badge/VS%20Code-1.90%2B-1f6feb)](https://code.visualstudio.com/) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-1f6feb)](LICENSE)
+
+Local processing · No login token access · Open source
+
+![The strip close up: 5-hour use 23% in a green bar with 3 hours 18 minutes to the reset, weekly use 46% in an amber bar with 4 days 2 hours to the reset, and Context: Sonnet 88% left, 882K](images/v4/closeup.png)
 
 *The strip with bars. The tick on each bar marks how much of that window has passed. Sample data.*
 
-For bars, set `claudeStatusStrip.gaugeStyle` to `"bars"`, or run **Claude Status Strip: Cycle Gauge Style**. The default shows numbers only.
-
-Claude Code sends the usage numbers for Claude Pro and Max plans; the context number is read from your local chat file. Status Strip runs on your computer: no network requests, no login token, no telemetry, and it never edits your Claude settings file. It is unofficial and not affiliated with Anthropic.
+> **Before you install:** the usage numbers come from a terminal Claude Code session (the `claude` command), through a one-time status-line setup. The VS Code chat panel does not run the status line; with only the chat panel, the strip shows the Context chip and waits. Status Strip runs on your computer: no network requests, no login token, no telemetry. It is unofficial and not affiliated with Anthropic.
 
 ## Features
 
 - **5-hour and weekly use, with a countdown.** The share of each limit you have used, and the time until it resets.
-- **A warning before the limit.** The number turns yellow from 85% used and red from 95%; the status bar item turns yellow and then red too.
-- **Your pace, as an estimate.** Bars and rings compare your use with the time passed. A `?` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets.
-- **Context left.** The Context chip shows how much context is left in the chat you are in, as a percent and in tokens. The token count is Claude Code's own; the percent needs the model's window size.
-- **Old readings are marked.** A reading older than 30 minutes is marked STALE, and a limit that is used up shows in red with the countdown to the reset.
-- **Your place and style.** Below or above the chat, in the side bar, or as a status bar summary; text, bars or rings, changed from the quick menu.
+- **A warning before the limit.** With bars, the colour shows your pace: green, then amber, then red as you run ahead of the time passed. Text gauges turn yellow from 85% used and red from 95%.
+- **Your pace, as an estimate.** A `?` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets.
+- **Context left.** The Context chip shows how much context is left in the chat you are in, as a percent and in tokens.
+- **Old readings are marked.** A reading older than 30 minutes is marked STALE; a limit that is used up shows in red with the countdown to the reset.
+- **Your place and style.** Below or above the chat, in the side bar, or as a status bar summary; text, bars or rings.
 
-![The strip with bars in three states: 88% used in red with a ? mark, 100% in red with the countdown to the reset, and 1% after the reset](images/v3/reset.gif)
+For bars, set `claudeStatusStrip.gaugeStyle` to `"bars"`, or run **Claude Status Strip: Cycle Gauge Style**. The default shows numbers only.
 
-*A limit approaching, reached, and a fresh reading after the reset. Sample data.*
+![Four strips stacked: normal at 9% in green, near the limit at 88% in red, limit reached at 100% in red with a ? mark and 41 minutes to the reset, and after the reset at 2% in green](images/v4/states.png)
+
+*Normal, near the limit, limit reached, and the first reading after the reset. Sample data.*
+
+![The strip with three labels: the tick shows the share of the 5-hour window that has passed, the countdown shows the time to the reset, and the Context chip shows the context left in this chat](images/v4/annotated.png)
+
+*What each part means. Sample data.*
+
+![Three strips: green when use is at or under the time passed, amber up to 10 points ahead, red more than 10 points ahead](images/v4/colours.png)
+
+*Bar colour is pace: your use against the time passed. Sample data.*
+
+![The Context chip at 88% left in green, 20% left in amber and 7% left in red](images/v4/context.png)
+
+*The Context chip as the chat fills up: amber under 25% left, red under 10%. Sample data.*
+
+![The same reading as text, as bars and as rings](images/v4/styles.png)
+
+*Three styles show the same reading. Sample data.*
 
 ## Before you install
 
 - **Usage numbers need a terminal Claude Code session** (the `claude` command). The VS Code chat panel does not run Claude Code's status line. If you only use the chat panel, the strip shows the Context chip and waits for a terminal reply before it shows usage numbers.
 - **Setup is one paste.** You add a `statusLine` entry to `~/.claude/settings.json` yourself; the extension never edits that file. It needs Node.js. If you already use a custom status line, read "Already using a custom status line?" below before you change anything.
-
-## What it shows
-
-![The strip with numbered labels: 5-hour use, the tick for time passed, time to the 5-hour reset, weekly use, time to the weekly reset, context left, age of the reading](images/v3/annotated.png)
-
-*Each part of the strip. Sample data.*
-
-![Three strips with bars: green when use is at or under the time passed, yellow up to 10 points ahead, red more than 10 points ahead](images/v3/colours.png)
-
-*Bar colour shows pace: your use against the time passed. Sample data.*
-
-![The strip near the limit: red bars at 88% and 61%, a ? mark, and the status bar item in yellow](images/v3/near-limit.png)
-
-*Close to the limit. The ? mark shows when your recent pace would reach the 5-hour limit before it resets. Sample data.*
-
-![The Context chip at 86% left in green, 20% left in yellow and 7% left in red](images/v3/context.png)
-
-*The Context chip as the chat fills up. Sample data.*
-
-![The same reading as text, as bars and as rings](images/v3/gauge-styles.gif)
-
-*Text, bars and rings show the same reading; bars and rings colour it by pace. Sample data.*
 
 ## Getting started
 
@@ -63,7 +63,7 @@ Requirements:
 
 Steps:
 
-1. Install **Status Strip for Claude Code** (`thapliyalatul19.claude-status-strip`) from the Extensions view, or download the `.vsix` from the [GitHub releases](https://github.com/thapliyalatul19/claude-status-strip/releases) and run **Extensions: Install from VSIX...**.
+1. Install **Status Strip for Claude Code** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip) or the Extensions view, or from a terminal with `code --install-extension thapliyalatul19.claude-status-strip`. You can also download the `.vsix` from the [GitHub releases](https://github.com/thapliyalatul19/claude-status-strip/releases) and run **Extensions: Install from VSIX...**.
 2. Press `F1` and run **Claude Status Strip: Set up status line**, then click **Copy JSON**.
 3. Open `~/.claude/settings.json` (on Windows `%USERPROFILE%\.claude\settings.json`) and add the copied `statusLine` entry inside the outer `{ }`. Keep your other settings.
 4. Open a terminal, run `claude` and send a message. The usage numbers appear after the first reply.
@@ -96,6 +96,26 @@ The setup command does not merge it for you. Add `--then` and your command insid
 
 </details>
 
+## Privacy and security
+
+- **Network:** none. The extension makes no network requests. The one web action is opening `https://claude.ai/settings/usage` in your browser when you pick it in the menu.
+- **Login token:** it does not read your Claude login token, your keychain or any credentials file, and it calls no Anthropic API.
+- **Files it reads:** its usage file `~/.claude-status-strip/usage.json` (written by the status-line script) and the optional feed file; Claude Code's small session files in `~/.claude/sessions`; only the `model` value of `~/.claude/settings.json`; and, for the chats of this window, the last 512 KiB of each chat file (for token counts) and its first 256 KiB and last 2 MiB (for the title). It keeps only numbers, model ids and titles. No message text is shown, stored or sent.
+- **Files it writes:** only its own folder `~/.claude-status-strip/`, VS Code's storage for this extension (recent 5-hour readings, for the pace mark), and the gauge style when you change it. It never writes your Claude settings. The optional heartbeat file is off by default.
+- **Programs it starts:** to match chats to windows, a short process-list command when a new chat appears, at most once every 20 seconds: PowerShell `Get-CimInstance Win32_Process` on Windows, `ps` on macOS; on Linux it reads `/proc` and starts nothing. `claudeStatusStrip.contextMatchWindow` turns this off.
+- **Update folder (off by default):** if you set `claudeStatusStrip.update.folder`, a click on the **Update** chip installs a newer `.vsix` from that folder, so point it only at a folder you trust.
+- **Telemetry:** none. The "Claude Status Strip" output channel logs errors and update steps, which can include file paths. It never logs prompt text.
+
+## Companion extension
+
+<a href="https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.chat-ribbon"><img src="images/v4/companion-ribbon.png" width="600" alt="Chat Ribbon for Claude Code: search your Claude Code chat and see the questions waiting on you."></a>
+
+[Chat Ribbon for Claude Code](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.chat-ribbon) ([GitHub](https://github.com/thapliyalatul19/chat-ribbon)) lists the prompts of a long Claude Code chat with their times, lets you search them, and shows the questions that may need your answer. The two work on their own; neither needs the other.
+
+---
+
+# Reference
+
 ## Understanding the strip
 
 ### Where it appears
@@ -105,9 +125,9 @@ The setup command does not merge it for you. Add `--then` and your command insid
 - **Side bar:** the **Claude Status** section in Claude Code's side bar. Without the Claude Code extension, the section is at the bottom of the Explorer.
 - **Status bar:** a short summary, on by default.
 
-![A VS Code window with the strip below the chat and the summary in the status bar](images/v3/window.png)
+![The Claude Status section in the side bar: 5h 23% and WK 46% with bars stacked, the Context chip and the age of the reading](images/v4/side-bar.png)
 
-*The strip below the editor and its summary in the status bar. Sample data.*
+*The strip in the side bar, as the Claude Status section. Sample data.*
 
 ### Colours and marks
 
@@ -130,6 +150,10 @@ Every colour comes with the number itself, so you can read the state without the
 - A reading older than 30 minutes is marked **STALE** (`claudeStatusStrip.staleAfterMinutes`). With no reading yet, the gauges show a dash.
 - After a usage window resets, the strip keeps the old numbers until a new terminal reply brings the new ones.
 
+![The strip near the limit at 88%, at the limit at 100% with the countdown to the reset, and after the reset at 2%](images/v4/reset.gif)
+
+*Near the limit, limit reached, and the first reading after the reset. Sample data.*
+
 ### The Context chip
 
 - **Tokens are measured:** the token count is Claude Code's own count for the latest reply in the chat file. The percent left is that count against the window size below.
@@ -138,23 +162,13 @@ Every colour comes with the number itself, so you can read the state without the
 - **Window size:** the chip uses your setting first, then the size Claude Code reports, then a built-in size of 1,000,000 tokens for the current Claude 5 model ids and for ids ending `[1m]` or `-1m`. For any other model it shows the tokens only, with `window size unknown`; set `claudeStatusStrip.contextWindowOverride`.
 - The hover lists the other Claude chats and the helper processes of this window.
 
-![Hovering the status bar item: a table with 5-hour 23% and weekly 46%, each with its reset time; the strip with bars below the chat](images/v3/tooltip.png)
+![Hovering the status bar item: a table with 5-hour 23% and weekly 46%, each with its reset time, above the strip with bars](images/v4/status-bar-hover.png)
 
 *Hover the status bar item for the exact reset times. Sample data.*
 
-![The quick menu: set up the status line, move the strip, cycle the gauge style, open the usage page](images/v3/menu.png)
+![The quick menu: set up the status line, show the strip below or above the chat, cycle the gauge style, open the usage page; the strip it opens from below it](images/v4/menu.png)
 
 *The quick menu: set up the status line, move the strip, change the gauge style. Sample data.*
-
-## Privacy and security
-
-- **Network:** none. The extension makes no network requests. The one web action is opening `https://claude.ai/settings/usage` in your browser when you pick it in the menu.
-- **Login token:** it does not read your Claude login token, your keychain or any credentials file, and it calls no Anthropic API.
-- **Files it reads:** its usage file `~/.claude-status-strip/usage.json` (written by the status-line script) and the optional feed file; Claude Code's small session files in `~/.claude/sessions`; only the `model` value of `~/.claude/settings.json`; and, for the chats of this window, the last 512 KiB of each chat file (for token counts) and its first 256 KiB and last 2 MiB (for the title). It keeps only numbers, model ids and titles. No message text is shown, stored or sent.
-- **Files it writes:** only its own folder `~/.claude-status-strip/`, VS Code's storage for this extension (recent 5-hour readings, for the pace mark), and the gauge style when you change it. It never writes your Claude settings. The optional heartbeat file is off by default.
-- **Programs it starts:** to match chats to windows, a short process-list command when a new chat appears, at most once every 20 seconds: PowerShell `Get-CimInstance Win32_Process` on Windows, `ps` on macOS; on Linux it reads `/proc` and starts nothing. `claudeStatusStrip.contextMatchWindow` turns this off.
-- **Update folder (off by default):** if you set `claudeStatusStrip.update.folder`, a click on the **Update** chip installs a newer `.vsix` from that folder, so point it only at a folder you trust.
-- **Telemetry:** none. The "Claude Status Strip" output channel logs errors and update steps, which can include file paths. It never logs prompt text.
 
 ## Settings
 
@@ -206,15 +220,13 @@ The last four settings apply to this machine only. A window still running 0.4.7 
 
 Another extension can add its own chip, hover section or menu items to the strip ([docs/API.md](docs/API.md)). Another tool can also write usage numbers to the feed file above; the strip makes no network call for either file.
 
-## Companion extension
-
-[Chat Ribbon for Claude Code](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.chat-ribbon) lists the prompts of a long Claude Code chat with their times, lets you search them, and shows the questions that may need your answer. The two work on their own; neither needs the other.
-
 ## Support
 
 Questions and bug reports: [GitHub Issues](https://github.com/thapliyalatul19/claude-status-strip/issues). To report a security problem privately, see `SECURITY.md`.
 
 To build from source: `npm install`, `npm test`, `npx @vscode/vsce package`.
+
+If Status Strip is useful to you, a star on GitHub or a note in [GitHub Issues](https://github.com/thapliyalatul19/claude-status-strip/issues) helps others find it.
 
 ## Licence
 

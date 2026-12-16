@@ -3,10 +3,11 @@
 ## 0.4.12
 
 - No change in behaviour. The code is the same as 0.4.11; only the store page changed.
-- New README in the Marketplace order: what it does, features, what you need before you install, pictures, getting started, privacy, settings, limitations. The terminal requirement for the usage numbers is stated in the first paragraph, and the privacy section lists every file read and written, the one process-list command, the optional update folder, and that the only web action is opening the usage page in your browser.
-- New pictures in `images/v3/`, taken at twice the pixel size so the text stays readable on the store page. Ten pictures, all showing the bar gauge style: the strip with bars, a labelled strip, green, yellow and red bars, the strip near the limit, an animation of a limit reached and the reset, three Context chip levels, the whole window, the status bar hover, the menu, and text, bars and rings side by side. The README says how to turn bars on (`claudeStatusStrip.gaugeStyle`). Every caption says "Sample data".
+- New README top: a banner with a real capture of the strip under a Claude Code chat, the same words as text, a Marketplace link, three badges, and a close-up of the strip with bars. Then features, what you need before you install (the terminal requirement), getting started with the `code --install-extension` line, privacy and the companion extension; the full reference follows.
+- New pictures in `images/v4/`, all real captures with sample data and all showing the bar gauge style: the strip close up, four states (normal, near the limit, limit reached, after the reset), a labelled strip, the three pace colours, three Context chip levels, text, bars and rings, the side bar placement, the status bar hover, the menu, and an animation of a limit reached and the reset. Every caption says "Sample data".
 - The settings table lists all 12 settings. The window-size text says which models have a built-in size.
-- Store metadata: categories AI, Visualization and Other; 22 keywords; a shorter description; a new banner colour.
+- New icon in the same blue family as Chat Ribbon: two bars of different length, each with a tick for the time passed. 256 px.
+- Store metadata: categories AI, Visualization and Other; 22 keywords; a shorter description; a dark blue banner colour.
 - A Companion extension section links to Chat Ribbon for Claude Code, now on the Marketplace.
 
 ## 0.4.11
