@@ -206,6 +206,10 @@ The last four settings apply to this machine only. A window still running 0.4.7 
 
 Another extension can add its own chip, hover section or menu items to the strip ([docs/API.md](docs/API.md)). Another tool can also write usage numbers to the feed file above; the strip makes no network call for either file.
 
+## Companion extension
+
+[Chat Ribbon for Claude Code](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.chat-ribbon) lists the prompts of a long Claude Code chat with their times, lets you search them, and shows the questions that may need your answer. The two work on their own; neither needs the other.
+
 ## Support
 
 Questions and bug reports: [GitHub Issues](https://github.com/thapliyalatul19/claude-status-strip/issues). To report a security problem privately, see `SECURITY.md`.

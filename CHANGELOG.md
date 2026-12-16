@@ -7,7 +7,7 @@
 - New pictures in `images/v3/`, taken at twice the pixel size so the text stays readable on the store page. Ten pictures, all showing the bar gauge style: the strip with bars, a labelled strip, green, yellow and red bars, the strip near the limit, an animation of a limit reached and the reset, three Context chip levels, the whole window, the status bar hover, the menu, and text, bars and rings side by side. The README says how to turn bars on (`claudeStatusStrip.gaugeStyle`). Every caption says "Sample data".
 - The settings table lists all 12 settings. The window-size text says which models have a built-in size.
 - Store metadata: categories AI, Visualization and Other; 22 keywords; a shorter description; a new banner colour.
-- The Chat Ribbon companion link is not on this page yet. It is added in the first version after Chat Ribbon is on the Marketplace, so the page never has a broken link.
+- A Companion extension section links to Chat Ribbon for Claude Code, now on the Marketplace.
 
 ## 0.4.11
 
