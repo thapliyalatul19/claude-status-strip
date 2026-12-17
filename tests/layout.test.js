@@ -181,7 +181,9 @@ async function t(name, f) {
         assert.strictEqual(open.reveals.length, 0, 'reveal() restores the thin editor group to full height');
         assert.deepStrictEqual(ran.slice(0, 2), ['dispose', group]);
         assert.strictEqual(ran.filter((c) => c === 'workbench.action.decreaseViewHeight').length, 30);
-        assert.strictEqual(ran[ran.length - 1], back);
+        // After the focus goes back, the strip's size is looked at again (0.4.13): reading or setting the layout moves no focus.
+        const moves = ran.filter((c) => !/^vscode\.(get|set)EditorLayout$/.test(c));
+        assert.strictEqual(moves[moves.length - 1], back);
         assert.ok(created, 'one new pane');
       }
     });

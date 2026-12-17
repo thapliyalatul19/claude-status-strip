@@ -21,6 +21,8 @@ const ABOVE_MIN_PX = 6;
 const RESTORE_SHARE = 0.08;
 const RESTORE_MIN_PX = 60;
 const RESTORE_MAX_PX = 90;
+/** A strip group taller than this is not a thin row (twice the restore height). */
+const THIN_MAX_PX = RESTORE_MAX_PX * 2;
 /** The first look at a restored pane after this many ms, then up to RESTORE_TRIES more, RESTORE_GAP_MS apart. */
 const RESTORE_FIRST_MS = 1000;
 const RESTORE_GAP_MS = 2100; // longer than the 2 s quiet time of the shrink guard
@@ -146,6 +148,8 @@ export class StripViewProvider {
       const path = stripLeaf(layout, p.viewColumn);
       if (!path || !isSmall(layout, path)) return;
       const size = leafSize(layout, path);
+      // Under half of the split is not enough: a 421 px strip beside a 541 px chat would be kept as "good" and set again later.
+      if (size !== undefined && size > THIN_MAX_PX) return;
       if (size !== undefined && (this.minPx === undefined || size > this.minPx)) this.goodLayout = layout;
     } catch {
       /* best-effort */
@@ -290,6 +294,32 @@ export class StripViewProvider {
     }
   }
 
+  /**
+   * Make the strip's own group small with one setEditorLayout call, whichever group is active. Does nothing when the
+   * group is already small or the layout cannot be read. Returns true when it changed the layout. Never throws.
+   */
+  private async forceSmall(panel: vscode.WebviewPanel): Promise<boolean> {
+    try {
+      if (this.host.panel !== panel || panel.viewColumn === undefined) return false;
+      const layout = await this.readLayout();
+      const path = layout ? stripLeaf(layout, panel.viewColumn) : null;
+      if (!layout || !path) return false;
+      const size = leafSize(layout, path);
+      const others = siblingSum(layout, path);
+      if (size === undefined || others === undefined) return false;
+      // "Small" elsewhere means under half of the split, which a strip 421 px tall beside a 541 px chat passes
+      // (measured in Cursor). Right after opening, anything over twice the thin-row height is not a thin row.
+      if (size <= THIN_MAX_PX) return false;
+      const want = Math.min(RESTORE_MAX_PX, Math.max(RESTORE_MIN_PX, Math.round((size + others) * RESTORE_SHARE)));
+      const target = size > want ? growLeaf(layout, path, want - size) : null;
+      if (!target) return false;
+      await vscode.commands.executeCommand('vscode.setEditorLayout', target);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Look at a restored pane's group: now-ish, then again a few times while the window finishes laying out. */
   private lookAtRestored(panel: vscode.WebviewPanel, attempt: number): void {
     if (!this.restorePending.has(panel)) return;
@@ -393,12 +423,20 @@ export class StripViewProvider {
     }
     // Leave the strip a few pixels above its minimum: at the minimum, VS Code expands it when it is clicked.
     await this.liftAboveMinimum();
-    await this.rememberIfSmall();
+    // The steps above act on the ACTIVE group. When the chat took the focus back first (seen in Cursor, where the
+    // strip came out large and the chat was squeezed instead), the strip is still large: set its size directly.
+    await this.forceSmall(panel);
     try {
       await vscode.commands.executeCommand(where === 'below' ? 'workbench.action.focusAboveGroup' : 'workbench.action.focusBelowGroup');
     } catch {
       /* cosmetic */
     }
+    // The editor can lay the groups out again when the focus moves or the closed pane's group goes away: look twice more.
+    for (let i = 0; i < 2; i++) {
+      await new Promise((r) => setTimeout(r, 350));
+      await this.forceSmall(panel);
+    }
+    await this.rememberIfSmall();
   }
 
   update(state: StripState): void {

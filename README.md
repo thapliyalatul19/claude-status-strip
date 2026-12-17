@@ -25,7 +25,7 @@ Local processing · No login token access · Open source
 - **Old readings are marked.** A reading older than 30 minutes is marked STALE; a limit that is used up shows in red with the countdown to the reset.
 - **Your place and style.** Below or above the chat, in the side bar, or as a status bar summary; text, bars or rings.
 
-For bars, set `claudeStatusStrip.gaugeStyle` to `"bars"`, or run **Claude Status Strip: Cycle Gauge Style**. The default shows numbers only.
+Bars are the default. For numbers only or rings, set `claudeStatusStrip.gaugeStyle` to `"text"` or `"rings"`, or run **Claude Status Strip: Cycle Gauge Style**.
 
 ![Four strips stacked: normal at 9% in green, near the limit at 88% in red, limit reached at 100% in red with a ? mark and 41 minutes to the reset, and after the reset at 2% in green](images/v4/states.png)
 
@@ -175,7 +175,8 @@ Every colour comes with the number itself, so you can read the state without the
 | Setting | Default | What it does |
 |---|---|---|
 | `claudeStatusStrip.statusBarEnabled` | `true` | Show the usage summary in the VS Code status bar. |
-| `claudeStatusStrip.gaugeStyle` | `text` | `text`, `bars` or `rings`. |
+| `claudeStatusStrip.gaugeStyle` | `bars` | `bars`, `rings` or `text`. |
+| `claudeStatusStrip.autoOpen` | `below` | Open the strip by itself as a thin row `below` or `above` the chat tab, once per window. `off`: only the menu opens it. |
 | `claudeStatusStrip.staleAfterMinutes` | `30` | Age after which a reading is marked STALE. |
 | `claudeStatusStrip.contextChipEnabled` | `true` | Show the Context chip. |
 | `claudeStatusStrip.contextWindowOverride` | `0` | Window size in tokens for the Context chip; 0 = automatic. |

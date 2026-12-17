@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.13
+
+- The strip now opens by itself as a thin row below the chat. The first time a Claude Code chat tab is in front in a window, the strip pane opens under it; nothing has to be picked from the menu. A strip you close stays closed until the next window. New setting `claudeStatusStrip.autoOpen`: `below` (the default), `above` or `off`.
+- Bars are the default gauge style (`claudeStatusStrip.gaugeStyle`). A style you already picked is kept.
+- Works in Cursor. "Show strip above the chat" and "Show strip below the chat" now leave the strip as one thin row. In Cursor the strip came out filling the window and the chat was squeezed to a sliver, because the shrink steps act on whichever editor group has the focus and the chat had taken it back. The strip now sets its own size directly when it is still large after those steps.
+- In Cursor the docked strip is in the Explorer side bar, under "Claude Status", next to Claude Code's own section. Cursor has no right-hand side bar slot for extensions, so both land there. The status bar item and the menu work as in VS Code.
+- Tested in Cursor 3.35 with Claude Code 2.1.351.
+
 ## 0.4.12
 
 - No change in behaviour. The code is the same as 0.4.11; only the store page changed.

@@ -107,7 +107,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       context: chip ? { text: chip.text, tooltip: chip.tooltip, level: chip.level } : null,
       missing: s.missing,
       freshTitle: s.missing ? NO_READING : freshCard(s.writtenAt, s.stale, now, s.source === 'external' ? 'the usage feed file' : undefined),
-      gaugeStyle: normStyle(cfg<string>('gaugeStyle', 'text')),
+      gaugeStyle: normStyle(cfg<string>('gaugeStyle', 'bars')),
       addons
     };
     strip.update(state);
@@ -213,7 +213,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       case 'claudeStatusStrip.menu': return menu();
       case 'claudeStatusStrip.setupStatusLine': return setupStatusLine();
       case 'claudeStatusStrip.cycleGaugeStyle': {
-        const next = nextStyle(cfg<string>('gaugeStyle', 'text'));
+        const next = nextStyle(cfg<string>('gaugeStyle', 'bars'));
         await vscode.workspace.getConfiguration('claudeStatusStrip').update('gaugeStyle', next, vscode.ConfigurationTarget.Global);
         refresh();
         void vscode.window.setStatusBarMessage('Claude Status Strip gauges: ' + next, 3000);
@@ -256,6 +256,48 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   // The Context chip follows the chat tab in front.
   const tabs = vscode.window?.tabGroups;
   if (tabs) subs.push(tabs.onDidChangeTabs(() => refresh()), tabs.onDidChangeTabGroups(() => refresh()));
+
+  // Auto-open (claudeStatusStrip.autoOpen, default "below"): the first time in a window that a Claude Code chat tab is
+  // the tab in front, the strip pane opens below (or above) it. Once per window: a pane the user closes stays closed
+  // until the next window. A pane that already exists, or one VS Code is bringing back, counts as open.
+  let autoDone = false;
+  const viewTypeOf = (t: vscode.Tab | undefined): string => String((t?.input as { viewType?: unknown } | undefined)?.viewType ?? '');
+  const maybeAutoOpen = (): void => {
+    if (autoDone || !tabs) return;
+    try {
+      const where = cfg<string>('autoOpen', 'below');
+      if (where !== 'below' && where !== 'above') return;
+      const stripTab = (tabs.all ?? []).some((g) => g.tabs.some((t) => /claudeStatusStrip\.panel/.test(viewTypeOf(t))));
+      if (host.panel || stripTab) { autoDone = true; return; }
+      if (!/claudeVSCodePanel/.test(viewTypeOf(tabs.activeTabGroup?.activeTab))) return;
+      autoDone = true;
+      void strip.openPanel(where).then(() => look.postAll(), () => undefined);
+    } catch {
+      /* best-effort: the menu commands still open the pane */
+    }
+  };
+  // Cursor has no side bar slot of Claude Code's for the docked strip, so Cursor puts it in the Explorer. With the strip
+  // row open beside the chat that is a second copy of the same numbers: there the docked one is hidden while the row is
+  // open. (Done here, not in the shell, so an in-place update carries it.)
+  const forkWithoutSlot = /cursor/i.test(String(vscode.env?.appName ?? ''));
+  let dockedHidden: boolean | undefined;
+  const syncDocked = (): void => {
+    const hide = forkWithoutSlot && !!host.panel;
+    if (hide === dockedHidden) return;
+    dockedHidden = hide;
+    try { void vscode.commands.executeCommand('setContext', 'claudeStatusStrip.hideDocked', hide); } catch { /* cosmetic */ }
+  };
+  if (forkWithoutSlot) {
+    syncDocked();
+    const dockTick = setInterval(syncDocked, 1000);
+    subs.push({ dispose: () => clearInterval(dockTick) });
+    if (tabs) subs.push(tabs.onDidChangeTabs(() => syncDocked()));
+  }
+  if (tabs) {
+    subs.push(tabs.onDidChangeTabs(() => maybeAutoOpen()), tabs.onDidChangeTabGroups(() => maybeAutoOpen()));
+    const first = setTimeout(maybeAutoOpen, 1500);
+    subs.push({ dispose: () => clearTimeout(first) });
+  }
   const tick = setInterval(() => { watchUsage(); refresh(); }, REPAINT_MS);
   subs.push({ dispose: () => clearInterval(tick) });
 

@@ -2,7 +2,7 @@
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
 	"description": "Claude Code 5-hour and weekly limits, reset countdowns and context left in VS Code. Unofficial.",
-	"version": "0.4.12",
+	"version": "0.4.13",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
@@ -70,7 +70,7 @@
 					"type": "webview",
 					"id": "claudeStatusStrip.secondary",
 					"name": "Claude Status",
-					"when": "!claude-code:doesNotSupportSecondarySidebar"
+					"when": "!claude-code:doesNotSupportSecondarySidebar && !claudeStatusStrip.hideDocked"
 				}
 			],
 			"claude-sidebar": [
@@ -123,8 +123,18 @@
 						"bars",
 						"rings"
 					],
-					"default": "text",
-					"description": "How the 5h / WK gauges are drawn: text (numbers only), bars or rings. Fill = percent used; the tick/dot = share of the window elapsed. Colour: in text it shows how much is used; in bars and rings it shows pace (share used against share of the window elapsed)."
+					"default": "bars",
+					"description": "How the 5h / WK gauges are drawn: bars (the default), rings or text (numbers only). Fill = percent used; the tick/dot = share of the window elapsed. Colour: in text it shows how much is used; in bars and rings it shows pace (share used against share of the window elapsed)."
+				},
+				"claudeStatusStrip.autoOpen": {
+					"type": "string",
+					"enum": [
+						"below",
+						"above",
+						"off"
+					],
+					"default": "below",
+					"description": "Open the strip as a thin row below (or above) the Claude Code chat tab by itself, the first time a chat tab is in front in a window. A strip you close stays closed until the next window. off: only the menu commands open it."
 				},
 				"claudeStatusStrip.contextChipEnabled": {
 					"type": "boolean",
