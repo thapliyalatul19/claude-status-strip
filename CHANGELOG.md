@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.16
+
+- No change in behaviour. The extension has a website, https://extensions.flowmarshal.ai/claude-status-strip/, with the install links for every store; the listing's homepage link points to it.
+
 ## 0.4.15
 
 - No change in behaviour. The store page: the install steps cover Cursor, the banner lists the VS Code Marketplace, Cursor (Open VSX) and GitHub together, and wording that named only VS Code now names both editors. The getting-started steps now say the strip opens by itself below the chat.
