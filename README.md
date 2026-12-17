@@ -1,4 +1,4 @@
-<img src="images/v4/banner.png" width="100%" alt="Status Strip for Claude Code. See your Claude Code usage and remaining context. Keep track of your 5-hour and weekly usage limits, the time to each reset and the estimated context left, right in VS Code. Local processing, no login token access, open source. Right: a VS Code window with a Claude Code chat and the strip below it, showing 5-hour use 23% in a green bar, weekly use 46% in an amber bar and the context left.">
+<img src="images/v4/banner.png" width="100%" alt="Status Strip for Claude Code. See your Claude Code usage and remaining context. Keep track of your 5-hour and weekly usage limits, the time to each reset and the estimated context left, in VS Code or Cursor. Available on the VS Code Marketplace, for Cursor on Open VSX, and on GitHub. Local processing, no login token access, open source. Right: a VS Code window with a Claude Code chat and the strip below it, showing 5-hour use 23% in a green bar, weekly use 46% in an amber bar and the context left.">
 
 # Status Strip for Claude Code
 
@@ -6,7 +6,7 @@
 
 **[Install from VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip)** · **[Install for Cursor (Open VSX)](https://open-vsx.org/extension/thapliyalatul19/claude-status-strip)** · [View on GitHub](https://github.com/thapliyalatul19/claude-status-strip) · [Features](#features) · [Getting started](#getting-started) · [Privacy](#privacy-and-security)
 
-[![Marketplace version](https://vsmarketplacebadges.dev/version-short/thapliyalatul19.claude-status-strip.png)](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip) [![VS Code 1.90 or later](https://img.shields.io/badge/VS%20Code-1.90%2B-1f6feb)](https://code.visualstudio.com/) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-1f6feb)](LICENSE)
+[![Marketplace version](https://vsmarketplacebadges.dev/version-short/thapliyalatul19.claude-status-strip.png)](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip) [![VS Code 1.90 or later](https://img.shields.io/badge/VS%20Code-1.90%2B-1f6feb)](https://code.visualstudio.com/) [![Open VSX version](https://img.shields.io/open-vsx/v/thapliyalatul19/claude-status-strip?label=Open%20VSX&color=1f6feb)](https://open-vsx.org/extension/thapliyalatul19/claude-status-strip) [![Works in Cursor](https://img.shields.io/badge/Cursor-tested%203.35-1f6feb)](https://open-vsx.org/extension/thapliyalatul19/claude-status-strip) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-1f6feb)](LICENSE)
 
 Local processing · No login token access · Open source
 
