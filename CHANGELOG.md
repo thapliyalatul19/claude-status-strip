@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.14
+
+- No change in behaviour. The store page now says the extension works in VS Code and Cursor, and has an install link for Cursor (the Open VSX Registry).
+- The description and a new keyword name Cursor.
+
 ## 0.4.13
 
 - The strip now opens by itself as a thin row below the chat. The first time a Claude Code chat tab is in front in a window, the strip pane opens under it; nothing has to be picked from the menu. A strip you close stays closed until the next window. New setting `claudeStatusStrip.autoOpen`: `below` (the default), `above` or `off`.

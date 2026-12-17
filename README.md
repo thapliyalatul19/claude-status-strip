@@ -2,9 +2,9 @@
 
 # Status Strip for Claude Code
 
-**See your Claude Code usage and remaining context.** Keep track of your 5-hour and weekly usage limits, the time to each reset and the estimated context left, right in VS Code. The usage numbers come from a terminal Claude Code session (the `claude` command).
+**See your Claude Code usage and remaining context.** Keep track of your 5-hour and weekly usage limits, the time to each reset and the estimated context left, right in VS Code or Cursor. The usage numbers come from a terminal Claude Code session (the `claude` command).
 
-**[Install from VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip)** · [View on GitHub](https://github.com/thapliyalatul19/claude-status-strip) · [Features](#features) · [Getting started](#getting-started) · [Privacy](#privacy-and-security)
+**[Install from VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip)** · **[Install for Cursor (Open VSX)](https://open-vsx.org/extension/thapliyalatul19/claude-status-strip)** · [View on GitHub](https://github.com/thapliyalatul19/claude-status-strip) · [Features](#features) · [Getting started](#getting-started) · [Privacy](#privacy-and-security)
 
 [![Marketplace version](https://vsmarketplacebadges.dev/version-short/thapliyalatul19.claude-status-strip.png)](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip) [![VS Code 1.90 or later](https://img.shields.io/badge/VS%20Code-1.90%2B-1f6feb)](https://code.visualstudio.com/) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-1f6feb)](LICENSE)
 
@@ -56,8 +56,8 @@ Bars are the default. For numbers only or rings, set `claudeStatusStrip.gaugeSty
 
 Requirements:
 
-- VS Code 1.90 or later, on Windows, macOS or Linux.
-- Claude Code in a terminal, for the usage numbers. The Claude Code extension for VS Code is optional: with it, the strip can sit in its side bar and the chip follows its chat tabs.
+- VS Code 1.90 or later, or Cursor, on Windows, macOS or Linux. Tested in Cursor 3.35. In Cursor, search for **Status Strip for Claude Code** in the Extensions view; Cursor installs it from the Open VSX Registry.
+- Claude Code in a terminal, for the usage numbers. The Claude Code extension (for VS Code or Cursor) is optional: with it, the strip can sit in its side bar and the chip follows its chat tabs.
 - Claude Pro or Max, for the 5-hour and weekly numbers.
 - [Node.js](https://nodejs.org) with `node` on your PATH, for the status-line script.
 
@@ -204,6 +204,7 @@ The last four settings apply to this machine only. A window still running 0.4.7 
 ## Known limitations
 
 - The usage numbers need a terminal Claude Code session; the VS Code chat panel does not run the status line.
+- In Cursor there is no side bar slot beside the chat, so the docked strip is in the Explorer under **Claude Status**; it is hidden while the strip row is open below or above the chat.
 - Several Claude Code sessions write the same usage file; the last write wins.
 - The built-in window sizes cover only the current Claude 5 model ids and `[1m]` ids. Other models need `claudeStatusStrip.contextWindowOverride` for a percent.
 - On an operating system other than Windows, macOS or Linux, chats cannot be matched to windows.
