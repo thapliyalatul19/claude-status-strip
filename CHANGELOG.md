@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.17
+
+- **Works right after install, nothing to paste.** The first time the extension runs, it adds its status line entry to your Claude Code settings file (`~/.claude/settings.json`) by itself. Only the `statusLine` key changes. A status line of your own is kept and still prints. A backup is written first, the notice has an **Undo** button, and it runs once. A settings file that is not plain JSON, or a status line of your own whose command holds a double quote, is left alone, and the manual **Set up status line** command is still there. Turn it off with `claudeStatusStrip.autoSetup`.
+- This replaces the earlier rule that the extension never edits that file: it now edits that one key, once, and says so.
+- The strip already opens below the chat with bar gauges by default; that is unchanged.
+
 ## 0.4.16
 
 - No change in behaviour. The extension has a website, https://extensions.flowmarshal.ai/claude-status-strip/, with the install links for every store; the listing's homepage link points to it.

@@ -14,7 +14,7 @@ Local processing · No login token access · Open source
 
 *The strip with bars: 5-hour use 23%, resets in 3h 18m; weekly use 46%, resets in 4d 2h; 88% of the context left. The tick on each bar marks how much of that window has passed. Sample data.*
 
-> **Good to know:** the usage numbers come from a terminal Claude Code session (the `claude` command), through a one-time status-line setup. The Claude Code chat panel (in VS Code or Cursor) does not run the status line; with only the chat panel, the strip shows the Context chip and waits. Status Strip runs on your computer: no network requests, no login token, no telemetry. It is unofficial and not affiliated with Anthropic.
+> **Good to know:** the usage numbers come from a terminal Claude Code session (the `claude` command), through a status-line entry the extension adds to your Claude Code settings on its first run. The Claude Code chat panel (in VS Code or Cursor) does not run the status line; with only the chat panel, the strip shows the Context chip and waits. Status Strip runs on your computer: no network requests, no login token, no telemetry. It is unofficial and not affiliated with Anthropic.
 
 ## Features
 
@@ -50,7 +50,7 @@ Bars are the default. For numbers only or rings, set `claudeStatusStrip.gaugeSty
 ## Before you install
 
 - **Usage numbers need a terminal Claude Code session** (the `claude` command). The Claude Code chat panel (in VS Code or Cursor) does not run Claude Code's status line. If you only use the chat panel, the strip shows the Context chip and waits for a terminal reply before it shows usage numbers.
-- **Setup is one paste.** You add a `statusLine` entry to `~/.claude/settings.json` yourself; the extension never edits that file. It needs Node.js. If you already use a custom status line, read "Already using a custom status line?" below before you change anything.
+- **No setup.** The first time it runs, the extension adds its `statusLine` entry to `~/.claude/settings.json` for you: only that one key, once, with a backup and an Undo button, and a status line of your own is kept. Turn this off with `claudeStatusStrip.autoSetup` to do it by hand. It needs Node.js. If you already use a custom status line, read "Already using a custom status line?" below before you change anything.
 
 ## Getting started
 
@@ -64,8 +64,8 @@ Requirements:
 Steps:
 
 1. Install **Status Strip for Claude Code** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip) or the Extensions view, or from a terminal with `code --install-extension thapliyalatul19.claude-status-strip`. In Cursor: open the Extensions view and search for **Status Strip for Claude Code** (or the publisher name `thapliyalatul19`), or run `cursor --install-extension thapliyalatul19.claude-status-strip`; Cursor installs it from the [Open VSX Registry](https://open-vsx.org/extension/thapliyalatul19/claude-status-strip). You can also download the `.vsix` from the [GitHub releases](https://github.com/thapliyalatul19/claude-status-strip/releases) and run **Extensions: Install from VSIX...**.
-2. Press `F1` and run **Claude Status Strip: Set up status line**, then click **Copy JSON**.
-3. Open `~/.claude/settings.json` (on Windows `%USERPROFILE%\.claude\settings.json`) and add the copied `statusLine` entry inside the outer `{ }`. Keep your other settings.
+2. That is the whole set-up: on its first run the extension adds its `statusLine` entry to `~/.claude/settings.json` (on Windows `%USERPROFILE%\.claude\settings.json`) and tells you so, with an **Undo** button. Your other settings and any status line of your own are kept.
+3. Only if the notice did not appear (your settings file is not plain JSON, your own status line command holds a double quote so it cannot be wrapped safely, or you turned `claudeStatusStrip.autoSetup` off): press `F1`, run **Claude Status Strip: Set up status line**, click **Copy JSON**, and add the copied `statusLine` entry inside the outer `{ }` of that file.
 4. Open a terminal, run `claude` and send a message. The usage numbers appear after the first reply.
 5. Open a Claude Code chat in an editor tab. The strip opens by itself as a thin row below the chat. To move it, run **Claude Status Strip: Show Strip Above the Chat** or **Show Strip Below the Chat**; to stop it opening by itself, set `claudeStatusStrip.autoOpen` to `off`.
 
@@ -83,7 +83,7 @@ The copied JSON has the right script path for your computer. It looks like this 
 <details>
 <summary>Already using a custom status line?</summary>
 
-The setup command does not merge it for you. Add `--then` and your command inside the command string. The script passes Claude Code's input to your command and prints its output. For a custom command `node /home/you/my-statusline.js`:
+The extension keeps a status line of your own when it sets itself up on first run: yours becomes the `--then` command and still prints. The manual **Set up status line** command does not merge for you, so if you paste its entry by hand, add `--then` and your command inside the command string. The script passes Claude Code's input to your command and prints its output. For a custom command `node /home/you/my-statusline.js`:
 
 ```json
 {
@@ -101,7 +101,7 @@ The setup command does not merge it for you. Add `--then` and your command insid
 - **Network:** none. The extension makes no network requests. The one web action is opening `https://claude.ai/settings/usage` in your browser when you pick it in the menu.
 - **Login token:** it does not read your Claude login token, your keychain or any credentials file, and it calls no Anthropic API.
 - **Files it reads:** its usage file `~/.claude-status-strip/usage.json` (written by the status-line script) and the optional feed file; Claude Code's small session files in `~/.claude/sessions`; only the `model` value of `~/.claude/settings.json`; and, for the chats of this window, the last 512 KiB of each chat file (for token counts) and its first 256 KiB and last 2 MiB (for the title). It keeps only numbers, model ids and titles. No message text is shown, stored or sent.
-- **Files it writes:** only its own folder `~/.claude-status-strip/`, the editor's storage for this extension (recent 5-hour readings, for the pace mark), and the gauge style when you change it. It never writes your Claude settings. The optional heartbeat file is off by default.
+- **Files it writes:** only its own folder `~/.claude-status-strip/`, the editor's storage for this extension (recent 5-hour readings, for the pace mark), and the gauge style when you change it. It writes your Claude settings file (`~/.claude/settings.json`) once, on first run, to add or wrap the one `statusLine` key (backup `settings.json.bak-claude-status-strip`, Undo button, off with `claudeStatusStrip.autoSetup`); it never writes any other key there. The optional heartbeat file is off by default.
 - **Programs it starts:** to match chats to windows, a short process-list command when a new chat appears, at most once every 20 seconds: PowerShell `Get-CimInstance Win32_Process` on Windows, `ps` on macOS; on Linux it reads `/proc` and starts nothing. `claudeStatusStrip.contextMatchWindow` turns this off.
 - **Update folder (off by default):** if you set `claudeStatusStrip.update.folder`, a click on the **Update** chip installs a newer `.vsix` from that folder, so point it only at a folder you trust.
 - **Telemetry:** none. The "Claude Status Strip" output channel logs errors and update steps, which can include file paths. It never logs prompt text.
@@ -194,7 +194,7 @@ The last four settings apply to this machine only. A window still running 0.4.7 
 
 | Command | What it does |
 |---|---|
-| Claude Status Strip: Set up status line | Shows the JSON to add to your Claude settings and offers to copy it. |
+| Claude Status Strip: Set up status line | Shows the JSON to add to your Claude settings and offers to copy it, for when the automatic set-up did not run or you turned it off. |
 | Claude Status Strip: Menu | Quick menu. |
 | Claude Status Strip: Open claude.ai Usage Page | Opens `https://claude.ai/settings/usage` in your browser. |
 | Claude Status Strip: Show Strip Above the Chat | Opens or moves the strip above the editor you are in. |

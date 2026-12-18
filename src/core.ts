@@ -22,7 +22,7 @@ import { normStyle, nextStyle } from './gauges';
 import { barText, barTone } from './barText';
 import { SystemProcs, WindowResolver, windowChip } from './windowChat';
 import { NO_READING, fiveHourCard, freshCard, pushPoint, ratePerHour, savedPoints, sinceWindowStart } from './quotaHover';
-import { installScript, statusLineSnippet } from './setup';
+import { AutoSetupResult, autoInstallStatusLine, installScript, isInstalledExtensionPath, statusLineSnippet, undoAutoInstall } from './setup';
 import { Host, StripState, StripViewProvider } from './stripView';
 import { startLook } from './look';
 import { startHeartbeat, ownVersion } from './heartbeat';
@@ -30,7 +30,8 @@ import { startHeartbeat, ownVersion } from './heartbeat';
 /**
  * Reads usage numbers and paints them. The default source is the file bin/status-strip-statusline.js
  * writes from Claude Code's status-line input. It makes no network calls and reads no login token.
- * The extension never writes the user's Claude settings.
+ * The extension writes the user's Claude settings in one case only: the automatic set-up on first run (setup.ts), which changes the
+ * statusLine key alone, keeps a backup and offers Undo. Everything else only reads them.
  */
 
 export const COMMANDS = [
@@ -166,7 +167,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     }
     const snippet = statusLineSnippet(script);
     const detail = [
-      'Steps. This command does not edit your Claude settings; you paste the entry yourself.',
+      'Steps. This command does not edit your Claude settings; you paste the entry yourself (the automatic set-up on first run does it for you unless it was turned off or could not run).',
       '1. Click "Copy JSON" (or copy the entry below).',
       '2. Open your Claude settings file: ~/.claude/settings.json (on Windows: C:\\Users\\<you>\\.claude\\settings.json). Paste the entry inside the top-level { }, with a comma between it and its neighbours. Save.',
       '3. Open a terminal and start Claude Code (run: claude). Send a message. The strip fills in after the first reply.',
@@ -300,6 +301,39 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   }
   const tick = setInterval(() => { watchUsage(); refresh(); }, REPAINT_MS);
   subs.push({ dispose: () => clearInterval(tick) });
+
+  // Automatic set-up (0.4.17, claudeStatusStrip.autoSetup, default on): once per profile, a few seconds after the first start in an
+  // installed extension, add the status line entry to Claude Code's settings file so the strip works with nothing to paste. An
+  // entry of your own is kept (it runs through --then). It runs only in an installed extension (the editor's own extensions folder), never
+  // in a development host or under test, and never again after the first try, so removing the entry by hand sticks. The fixed shell does not
+  // pass extensionMode, so the check reads the extension's install path.
+  const AUTO_SETUP_KEY = 'claudeStatusStrip.autoSetup.v1';
+  const inProduction = isInstalledExtensionPath((context.extension as { extensionPath?: unknown } | undefined)?.extensionPath);
+  if (inProduction && cfg<boolean>('autoSetup', true) === true && !context.globalState.get(AUTO_SETUP_KEY)) {
+    const auto = setTimeout(() => {
+      let result: AutoSetupResult;
+      try {
+        const script = installScript(context.asAbsolutePath(path.join('bin', 'status-strip-statusline.js')));
+        result = autoInstallStatusLine(script);
+      } catch (e) {
+        result = { action: 'skipped', reason: e instanceof Error ? e.message : String(e) };
+      }
+      void context.globalState.update(AUTO_SETUP_KEY, result.action);
+      log('auto set-up: ' + result.action + (result.reason ? ' (' + result.reason + ')' : ''));
+      watchUsage();
+      if (result.action === 'added' || result.action === 'wrapped') {
+        const text = result.action === 'added'
+          ? 'Claude Status Strip added its status line to your Claude Code settings. The strip fills in after the next reply in a terminal session.'
+          : 'Claude Status Strip added its status line to your Claude Code settings and kept yours: it still prints, through the strip. The strip fills in after the next reply in a terminal session.';
+        void vscode.window.showInformationMessage(text, 'OK', 'Undo').then((pick) => {
+          if (pick !== 'Undo') return;
+          const ok = undoAutoInstall(undefined, result.created === true);
+          void vscode.window.showInformationMessage(ok ? 'Claude Status Strip: your Claude Code settings are back as they were.' : 'Claude Status Strip: no backup was found, nothing was changed.');
+        });
+      }
+    }, 2500);
+    subs.push({ dispose: () => clearTimeout(auto) });
+  }
 
   registry.bind({ refresh });
   subs.push({ dispose: () => registry.bind(null) });
