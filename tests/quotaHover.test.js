@@ -14,7 +14,7 @@ assert.strictEqual(ratePerHour([at(0, 11)], now), null);
 const resetIn2h = new Date(now + 120 * 60000).toISOString();
 let c = fiveHourCard(70, resetIn2h, 30, now); // 30%/h -> 100% in 60 min < 120 min to reset
 assert.strictEqual(c.state, 'warn');
-assert.strictEqual(c.badge, '?');
+assert.strictEqual(c.badge, '!');
 assert.match(c.badgeTitle, /^At your recent pace you would reach the 5-hour limit before it resets \(about .+, in ~1h 0m\)\.$/);
 assert.match(c.title, /based on last 3 h/);
 // 5 RED CONTROL: same rate but reset comes first -> ok, no badge

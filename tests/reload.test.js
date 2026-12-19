@@ -66,7 +66,7 @@ t('the pace mark is there right after a reload', () => {
   const r = twoReadingsThenReload([70, -30, 120], [88, -1, 120]);
   assert.strictEqual(r.before.five.state, 'warn');
   assert.strictEqual(r.after.five.state, 'warn');
-  assert.strictEqual(r.after.five.badge, '?');
+  assert.strictEqual(r.after.five.badge, '!');
 });
 t('a reset time that moves by a few seconds is still the same window', () => {
   const r = twoReadingsThenReload([70, -30, 120], [88, -1, 120.1]);

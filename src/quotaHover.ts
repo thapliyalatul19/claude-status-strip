@@ -64,6 +64,10 @@ function mins(m: number): string {
   return h > 0 ? `${h}h ${mm}m` : `${mm}m`;
 }
 
+/** The 5h badges. Never '?': a question mark reads as "the strip does not know" (owner 12-18). */
+export const WARN_BADGE = '!';
+export const FULL_BADGE = 'full';
+
 export function fiveHourCard(pct: number | null, resetsAt: string | null, rate: number | null, now: number): FiveCard {
   const reset = resetsAt ? Date.parse(resetsAt) : NaN;
   const toResetMin = isNaN(reset) ? NaN : (reset - now) / 60000;
@@ -82,13 +86,14 @@ export function fiveHourCard(pct: number | null, resetsAt: string | null, rate: 
   }
   if (pct != null && pct >= 100) {
     const tail = isNaN(reset) ? '' : ` resets in ${mins(toResetMin)} (${resetClock(reset, now)})`;
-    return { state: 'exhausted', badge: '?', badgeTitle: `Quota reached,${tail || ' reset time unknown'}.`, title: lines.join('\n') };
+    // 0.4.18: 'full', and the reset countdown next to it stays on screen at every width (stripView). Was '?', read as "unknown".
+    return { state: 'exhausted', badge: FULL_BADGE, badgeTitle: `Quota reached,${tail || ' reset time unknown'}.`, title: lines.join('\n') };
   }
   if (toLimitMin != null && !isNaN(toResetMin) && toLimitMin < toResetMin) {
     const at = resetClock(now + toLimitMin * 60000, now);
     return {
       state: 'warn',
-      badge: '?',
+      badge: WARN_BADGE,
       badgeTitle: `At your recent pace you would reach the 5-hour limit before it resets (about ${at}, in ~${mins(toLimitMin)}).`,
       title: lines.join('\n')
     };
