@@ -55,7 +55,7 @@ function useWord(calls: number, days: number): string {
   if (calls >= 50) return 'Used a lot';
   if (calls >= 5) return 'Used sometimes';
   if (calls >= 1) return 'Used rarely';
-  return `Not used in ${days} days`;
+  return `No calls in ${days} days`;
 }
 
 function scopeWords(scope: string): string {
@@ -80,23 +80,23 @@ export function advise(s: McpSummary, cost: McpCost | null): Advice {
     why = 'This finishes by itself in a few minutes.';
   } else if (searchOff) {
     action = true;
-    headline = 'Turn on tool search: every chat is loading all of your MCP tools up front, which uses a large share of it.';
-    why = 'With tool search on, Claude loads a tool only when it needs it.';
+    headline = `High MCP overhead: tool search is off, so every chat loads all MCP tool definitions at the start (${fmtTokens(cost!.upfrontTokens)} tokens). Consider turning it on.`;
+    why = 'With tool search on, Claude loads a tool\'s full definition only when it needs that tool.';
   } else if (unused.length) {
     action = true;
     const names = unused.slice(0, 2).map((u) => u.server.name).join(' and ') + (unused.length > 2 ? ` and ${unused.length - 2} more` : '');
     const total = unused.reduce((n, u) => n + (u.saving ?? 0), 0);
-    headline = `You can remove ${names}: Claude Code has not used ${plural(unused.length, 'it', 'them')} in ${days} days.`;
-    why = `Every MCP server you keep is loaded into each new chat, used or not.${total ? ` Removing ${plural(unused.length, 'it', 'them')} saves about ${about(total)} tokens per chat.` : ''}`;
+    headline = `Consider removing ${names}: Claude Code made no calls to ${plural(unused.length, 'it', 'them')} in the last ${days} days.`;
+    why = `Each MCP server's tool names and instructions take some context at the start of every chat.${total ? ` Estimated saving: about ${about(total)} tokens per chat.` : ''} Keep a server you need now and then.`;
   } else {
     const mine = s.servers.filter((v) => v.sources.some((x) => x.client === 'Claude Code')).length;
-    headline = `All good: Claude Code used all ${mine} MCP ${plural(mine, 'server')} you set up in the last ${days} days.`;
+    headline = `All good: Claude Code called all ${mine} MCP ${plural(mine, 'server')} you set up in the last ${days} days.`;
     why = cost
-      ? `Together they add about ${about(cost.upfrontTokens)} tokens to every chat, ${sizeWord(cost.upfrontTokens)}.` + (cost.deferred && cost.deferredTokens ? ` Their full tools (${fmtTokens(cost.deferredTokens)} tokens) load only when Claude uses one.` : '')
+      ? `Together they take about ${about(cost.upfrontTokens)} tokens at the start of every chat, ${sizeWord(cost.upfrontTokens)}.` + (cost.deferred && cost.deferredTokens ? ` Their full tools (${fmtTokens(cost.deferredTokens)} tokens) load only when Claude uses one.` : '')
       : 'Nothing to remove.';
   }
 
-  const chipText = searchOff ? 'MCP: fix needed' : s.partial ? 'MCP: checking' : unused.length ? `MCP: ${unused.length} to remove` : 'MCP: all good';
+  const chipText = searchOff ? 'MCP: high overhead' : s.partial ? 'MCP: checking' : unused.length ? `MCP: ${unused.length} to review` : 'MCP: all good';
 
   const items: AdviceItem[] = [];
   if (searchOff) {
@@ -110,8 +110,8 @@ export function advise(s: McpSummary, cost: McpCost | null): Advice {
     const cmd = `claude mcp remove "${u.server.name}" -s ${u.scope}`;
     items.push({
       label: `$(trash) Remove ${u.server.name}`,
-      description: `not used in ${days} days`,
-      detail: `${u.saving ? `Saves about ${about(u.saving)} tokens in every chat. ` : ''}Pick this to copy the command, then run it in a terminal. You can add it back any time.`,
+      description: `no calls in ${days} days`,
+      detail: `${u.saving ? `Estimated saving: about ${about(u.saving)} tokens per chat. ` : ''}Pick this to copy the removal command; nothing changes until you run it in a terminal. You can add the server back any time.`,
       copy: cmd
     });
   }
@@ -130,8 +130,8 @@ export function advise(s: McpSummary, cost: McpCost | null): Advice {
     const per = savingOf(v.name, cost);
     const costText = c
       ? cost && cost.deferred
-        ? ` Adds about ${about(per ?? 0)} tokens to every chat; its ${c.tools} ${plural(c.tools, 'tool')} (${fmtTokens(c.definitionTokens)} tokens) load only when Claude uses one.`
-        : ` Adds ${fmtTokens(c.definitionTokens)} tokens to every chat (${c.tools} ${plural(c.tools, 'tool')}).`
+        ? ` Takes an estimated ${about(per ?? 0)} tokens at the start of every chat; its ${c.tools} ${plural(c.tools, 'tool')} (${fmtTokens(c.definitionTokens)} tokens in full) load only when Claude uses one.`
+        : ` Takes ${fmtTokens(c.definitionTokens)} tokens at the start of every chat (${c.tools} ${plural(c.tools, 'tool')}).`
       : '';
     if (cc) {
       description = useWord(v.calls, days) + counted;
@@ -151,7 +151,7 @@ export function advise(s: McpSummary, cost: McpCost | null): Advice {
     '',
     why,
     '',
-    `Click the MCP chip on the strip to see ${action ? 'what to do and ' : ''}each server.`
+    `Click the MCP chip on the strip to see ${action ? 'the recommendation and ' : ''}each server. Nothing is removed automatically.`
   ].join('\n');
 
   return { headline, action, chipText, hover, items };

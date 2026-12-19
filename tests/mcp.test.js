@@ -89,3 +89,18 @@ test('summary and texts: configured vs seen, unmatched calls labelled, other cli
   assert.match(hover, /Not seen does not mean unused/);
   assert.ok(!/token|unused servers|safe to remove\b(?! )/i.test(hover.replace('Not seen does not mean unused or safe to remove', '')), 'no token or unused claims');
 });
+
+test('0.4.24: calls are dated by their own line, so an old call in a recently touched file is not counted', async () => {
+  const { countCallsByDay } = require('../out/mcp.js');
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  const line = (server, ts) => JSON.stringify({ type: 'assistant', timestamp: ts, message: { content: [{ type: 'tool_use', id: 't', name: `mcp__${server}__x`, input: {} }] } }) + '\n';
+  const byDay = countCallsByDay(line('a', day(1)) + line('a', day(30)) + JSON.stringify({ message: { content: [{ type: 'tool_use', name: 'mcp__b__y' }] } }) + '\n');
+  assert.strictEqual([...byDay.get('a').values()].reduce((x, y) => x + y, 0), 2);
+  assert.deepStrictEqual([...byDay.get('b').keys()], ['?'], 'a line with no time is kept as undated');
+  const root2 = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-mcp-days-'));
+  const f = path.join(root2, 'p', 'c.jsonl');
+  w(f, line('fresh', day(2)) + line('stale', day(40)) + line('stale', day(39)));
+  const r = await new CallScanner(root2).scan({ days: 14, maxBytes: 1e9, maxFiles: 100 });
+  assert.strictEqual(r.calls.get('fresh'), 1);
+  assert.strictEqual(r.calls.get('stale'), undefined, 'calls older than the window are not counted though the file is recent');
+});

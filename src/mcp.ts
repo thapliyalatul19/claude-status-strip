@@ -194,7 +194,37 @@ export function countCalls(text: string, into: Map<string, number> = new Map()):
   return into;
 }
 
-interface FileMemo { size: number; mtimeMs: number; calls: Map<string, number> }
+/** Calls per server per UTC day (YYYY-MM-DD; '?' when the line had no time). */
+export type DayCounts = Map<string, Map<string, number>>;
+
+const TS_RE = /"timestamp"\s*:\s*"(\d{4}-\d{2}-\d{2})/;
+
+/**
+ * Tool calls per server per day, from chat-file text (0.4.24). Each call is dated by its own line's timestamp, so a
+ * window of N days counts only calls made in those days, not every call in a file that was touched recently.
+ */
+export function countCallsByDay(text: string, into: DayCounts = new Map()): DayCounts {
+  for (const line of text.split('\n')) {
+    if (line.indexOf('mcp__') < 0 || line.indexOf('tool_use') < 0) continue;
+    const day = TS_RE.exec(line)?.[1] ?? '?';
+    CALL_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = CALL_RE.exec(line))) {
+      const d = into.get(m[1]) ?? new Map<string, number>();
+      d.set(day, (d.get(day) ?? 0) + 1);
+      into.set(m[1], d);
+    }
+  }
+  return into;
+}
+
+function copyDays(src: DayCounts): DayCounts {
+  const out: DayCounts = new Map();
+  for (const [k, v] of src) out.set(k, new Map(v));
+  return out;
+}
+
+interface FileMemo { size: number; mtimeMs: number; calls: DayCounts }
 
 export interface ScanLimits {
   days: number;
@@ -218,6 +248,7 @@ export class CallScanner {
 
   async scan(limits: ScanLimits = DEFAULT_LIMITS, now: number = Date.now()): Promise<{ calls: Map<string, number>; filesRead: number; partial: boolean }> {
     const since = now - limits.days * 86400000;
+    const sinceDay = new Date(since).toISOString().slice(0, 10);
     const files: { file: string; size: number; mtimeMs: number }[] = [];
     let dirs: string[] = [];
     try {
@@ -253,7 +284,7 @@ export class CallScanner {
       if (old && old.size === f.size && old.mtimeMs === f.mtimeMs) continue;
       const from = old && f.size > old.size ? old.size : 0;
       if (read >= limits.maxFiles || bytes + (f.size - from) > limits.maxBytes) { partial = true; continue; }
-      const calls = from > 0 && old ? new Map(old.calls) : new Map<string, number>();
+      const calls = from > 0 && old ? copyDays(old.calls) : new Map() as DayCounts;
       const got = await this.readFrom(f.file, from, f.size, calls);
       if (got === null) continue;
       bytes += got;
@@ -264,13 +295,18 @@ export class CallScanner {
     for (const f of files) {
       const m = this.memo.get(f.file);
       if (!m) continue;
-      for (const [k, v] of m.calls) total.set(k, (total.get(k) ?? 0) + v);
+      for (const [k, days] of m.calls) {
+        let n = 0;
+        // A call with no time is counted when its file is inside the window (it was selected by its date).
+        for (const [day, c] of days) if (day === '?' || day >= sinceDay) n += c;
+        if (n) total.set(k, (total.get(k) ?? 0) + n);
+      }
     }
     return { calls: total, filesRead: read, partial };
   }
 
   /** Read [from, to) in chunks; a line cut at a chunk end is carried into the next chunk. Returns bytes read or null. */
-  private async readFrom(file: string, from: number, to: number, calls: Map<string, number>): Promise<number | null> {
+  private async readFrom(file: string, from: number, to: number, calls: DayCounts): Promise<number | null> {
     let fh: fs.promises.FileHandle | undefined;
     try {
       fh = await fs.promises.open(file, 'r');
@@ -284,11 +320,11 @@ export class CallScanner {
         const text = carry + buf.toString('utf8', 0, bytesRead);
         const cut = text.lastIndexOf('\n');
         if (cut < 0) { carry = text.length > 4 * CHUNK ? '' : text; continue; }
-        countCalls(text.slice(0, cut), calls);
+        countCallsByDay(text.slice(0, cut), calls);
         carry = text.slice(cut + 1);
         await new Promise((r) => setImmediate(r));
       }
-      if (carry) countCalls(carry, calls);
+      if (carry) countCallsByDay(carry, calls);
       return pos - from;
     } catch {
       return null;

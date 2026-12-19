@@ -13,11 +13,11 @@ test('all used: says all good first, with the per-chat cost in context', () => {
   const a = advise(summary([{ name: 'alpha', sources: cc(), calls: 120 }, { name: 'beta.x', sources: cc('local'), calls: 3 }]), cost);
   assert.strictEqual(a.action, false);
   assert.strictEqual(a.chipText, 'MCP: all good');
-  assert.match(a.headline, /^All good: Claude Code used all 2 MCP servers you set up in the last 14 days\.$/);
-  assert.match(a.hover, /add about 2\.0k tokens to every chat, a small share\. Their full tools \(100k tokens\) load only when Claude uses one\./);
+  assert.match(a.headline, /^All good: Claude Code called all 2 MCP servers you set up in the last 14 days\.$/);
+  assert.match(a.hover, /take about 2\.0k tokens at the start of every chat, a small share\. Their full tools \(100k tokens\) load only when Claude uses one\./);
   const alpha = a.items.find((i) => /alpha/.test(i.label));
   assert.strictEqual(alpha.description, 'Used a lot · 120 times in 14 days');
-  assert.match(alpha.detail, /all your projects\. Adds about 1\.5k tokens to every chat; its 30 tools \(60k tokens\) load only when Claude uses one\./);
+  assert.match(alpha.detail, /all your projects\. Takes an estimated 1\.5k tokens at the start of every chat; its 30 tools \(60k tokens in full\) load only when Claude uses one\./);
   assert.match(a.items.find((i) => /beta\.x/.test(i.label)).detail, /this project only/);
   assert.ok(!a.items.some((i) => i.copy), 'nothing to copy when nothing is to do');
 });
@@ -25,9 +25,9 @@ test('all used: says all good first, with the per-chat cost in context', () => {
 test('an unused server: the action, its saving and the exact command come first', () => {
   const a = advise(summary([{ name: 'alpha', sources: cc(), calls: 9 }, { name: 'beta.x', sources: cc('local'), calls: 0 }]), cost);
   assert.strictEqual(a.action, true);
-  assert.strictEqual(a.chipText, 'MCP: 1 to remove');
-  assert.strictEqual(a.headline, 'You can remove beta.x: Claude Code has not used it in 14 days.');
-  assert.match(a.hover, /Removing it saves about 500 tokens per chat\./);
+  assert.strictEqual(a.chipText, 'MCP: 1 to review');
+  assert.strictEqual(a.headline, 'Consider removing beta.x: Claude Code made no calls to it in the last 14 days.');
+  assert.match(a.hover, /Estimated saving: about 500 tokens per chat\./);
   assert.strictEqual(a.items[0].label, '$(trash) Remove beta.x');
   assert.strictEqual(a.items[0].copy, 'claude mcp remove "beta.x" -s local');
   const list = a.items.slice(a.items.findIndex((i) => i.separator) + 1);
@@ -46,8 +46,8 @@ test('never says remove from a partial scan, and never for servers that only oth
 test('tool search off is the first thing to fix', () => {
   const off = { ...cost, deferred: false, deferredTokens: 0, upfrontTokens: 52000 };
   const a = advise(summary([{ name: 'alpha', sources: cc(), calls: 0 }]), off);
-  assert.strictEqual(a.chipText, 'MCP: fix needed');
-  assert.match(a.headline, /^Turn on tool search/);
+  assert.strictEqual(a.chipText, 'MCP: high overhead');
+  assert.match(a.headline, /^High MCP overhead: tool search is off/);
   assert.strictEqual(a.items[0].label, '$(lightbulb) Turn on tool search');
 });
 

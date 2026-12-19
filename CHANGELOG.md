@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.24
+
+- **Accurate 14-day counts.** Each MCP call is now dated by its own time. Before, every call in a chat file touched in the last 14 days was counted, even older ones.
+- **Careful wording.** The chip says `MCP: 1 to review` (was "to remove") and `MCP: high overhead` (was "fix needed"); the list says "Consider removing", "no calls in 14 days" and "Estimated saving", because a server with no recent calls can still be needed.
+- **Listing.** New banner and opening, a dedicated MCP section with a picture, more search keywords, and an outdated limitation removed.
+
 ## 0.4.23
 
 - No change in behaviour. The store description and README describe the MCP check by what it does for you: it finds the MCP servers you never use, so every chat starts lighter.
