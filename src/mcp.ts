@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { readCapped } from './safeio';
+import { McpCost, fmtTokens } from './mcpCost';
 
 /**
  * The MCP line (0.4.18): "MCP: <configured> configured / <seen> seen".
@@ -100,7 +101,7 @@ function samePath(a: string, b: string): boolean {
   return process.platform === 'win32' ? n(a).toLowerCase() === n(b).toLowerCase() : n(a) === n(b);
 }
 
-/** Codex keeps servers as [mcp_servers.<name>] tables in config.toml. Only the table names are read. */
+/** OpenAI's CLI agent keeps servers as [mcp_servers.<name>] tables in ~/.codex/config.toml. Only the table names are read. */
 export function codexNames(toml: string): string[] {
   const out = new Set<string>();
   const re = /^\s*\[\s*mcp_servers\.(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s*\]/gm;
@@ -167,11 +168,11 @@ export function configuredServers(o: ConfigInputs): Map<string, McpSource[]> {
   // Windsurf.
   const windsurf = path.join(o.home, '.codeium', 'windsurf', 'mcp_config.json');
   add(namesOf(readJson(windsurf)?.mcpServers), { client: 'Windsurf', scope: 'user', file: windsurf });
-  // Codex.
-  const codex = path.join(o.home, '.codex', 'config.toml');
+  // OpenAI's CLI agent.
+  const cliToml = path.join(o.home, '.codex', 'config.toml');
   try {
-    const t = readCapped(codex, MAX_CONFIG_BYTES);
-    if (t !== null) add(codexNames(t), { client: 'Codex', scope: 'user', file: codex });
+    const t = readCapped(cliToml, MAX_CONFIG_BYTES);
+    if (t !== null) add(codexNames(t), { client: 'Codex', scope: 'user', file: cliToml });
   } catch {
     /* unreadable: nothing added */
   }
@@ -331,27 +332,40 @@ function clientsOf(s: McpServer): string {
 }
 
 /** One row per server for the menu list: name, where it is configured, what is known about its use. */
-export function serverRows(s: McpSummary): { label: string; description: string; detail: string }[] {
+export function serverRows(s: McpSummary, cost: McpCost | null = null): { label: string; description: string; detail: string }[] {
+  const costOf = new Map((cost?.servers ?? []).map((c) => [c.server, c]));
   return s.servers.map((v) => {
     const others = [...new Set(v.sources.map((x) => x.client).filter((c) => c !== 'Claude Code'))];
     const inClaude = v.sources.some((x) => x.client === 'Claude Code');
     const use = v.calls > 0 ? `${v.calls} Claude Code call${v.calls === 1 ? '' : 's'} in ${s.days} days` : inClaude ? `no Claude Code calls in ${s.days} days` : '';
     const other = others.length ? `use in ${others.join(', ')}: unknown` : '';
+    const c = costOf.get(toolPrefixName(v.name)) ?? costOf.get(v.name);
+    const tok = c ? `${c.tools} tool${c.tools === 1 ? '' : 's'}, ${fmtTokens(c.definitionTokens)} tokens of definitions ${cost && cost.deferred ? '(load only when one is used)' : '(in every chat)'}` : '';
     return {
       label: v.name,
       description: v.sources.length ? clientsOf(v) : 'in no config file read here: built into the app, a claude.ai connector or a plugin',
-      detail: [use, other].filter((x) => x).join(' · ')
+      detail: [use, tok, other].filter((x) => x).join(' · ')
     };
   });
 }
 
 /** Markdown for the status bar hover. */
-export function mcpHover(s: McpSummary): string {
+/** One line on what MCP costs a chat, from the last /context measurement. */
+export function costLine(cost: McpCost, now: number = Date.now()): string {
+  const h = Math.max(0, Math.round((now - cost.at) / 3600000));
+  const age = h < 1 ? 'measured within the hour' : h < 48 ? `measured ${h} h ago` : `measured ${Math.round(h / 24)} days ago`;
+  return cost.deferred
+    ? `MCP takes ${fmtTokens(cost.upfrontTokens)} tokens in every chat (tool names and server instructions); ${fmtTokens(cost.deferredTokens)} more of tool definitions load only when a tool is used (${age}).`
+    : `MCP takes ${fmtTokens(cost.upfrontTokens)} tokens in every chat: tool search is off, so every tool definition loads up front (${age}).`;
+}
+
+export function mcpHover(s: McpSummary, cost: McpCost | null = null): string {
   const notes = [
     `**${mcpLine(s)}** (calls counted over the last ${s.days} days of Claude Code chats${s.partial ? ', partly: the rest is read on the next pass' : ''})`,
     '',
     ...(() => { const n = s.servers.filter((v) => v.calls > 0 && !v.sources.length).length; return n ? [`${n} of the seen servers are in no config file: built into the app, claude.ai connectors or plugins.`, ''] : []; })(),
-    'Configured = names in the MCP config files of Claude Code, Cursor, Claude Desktop, VS Code, Windsurf and Codex. Seen = servers Claude Code called. Use in other clients is unknown. Not seen does not mean unused or safe to remove. Open the Menu for the list.'
+    ...(cost ? [costLine(cost), ''] : []),
+    'Configured = names in the MCP config files of Claude Code, Cursor, Claude Desktop, VS Code, Windsurf and the OpenAI CLI agent. Seen = servers Claude Code called. Use in other clients is unknown. Not seen does not mean unused or safe to remove. Open the Menu for the list.'
   ];
   return notes.join('\n');
 }

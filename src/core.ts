@@ -27,7 +27,9 @@ import { AutoSetupResult, autoInstallStatusLine, installScript, isInstalledExten
 import { Host, StripState, StripViewProvider } from './stripView';
 import { startLook } from './look';
 import { startHeartbeat, ownVersion } from './heartbeat';
-import { CallScanner, DEFAULT_LIMITS, McpSummary, configuredServers, mcpHover, mcpLine, serverRows, summarize } from './mcp';
+import { CallScanner, DEFAULT_LIMITS, McpSummary, configuredServers, costLine, mcpHover, mcpLine, serverRows, summarize } from './mcp';
+import { McpCost, measure } from './mcpCost';
+import { findNewerInstall } from './restartHint';
 
 /**
  * Reads usage numbers and paints them. The default source is the file bin/status-strip-statusline.js
@@ -79,6 +81,10 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   let series = savedPoints(context.globalState.get(SERIES_KEY));
   let lastSeriesKey = '';
   let mcp: McpSummary | null = null;
+  const COST_KEY = 'mcpCost.v1';
+  const COST_TRIED_KEY = 'mcpCost.triedAt';
+  const savedCost = context.globalState.get<McpCost>(COST_KEY);
+  let mcpCost: McpCost | null = savedCost && typeof savedCost.at === 'number' && Array.isArray(savedCost.servers) ? savedCost : null;
   /** Size and time of both usage files at the last repaint. */
   const stampOf = (f: string): string => { try { const st = fs.statSync(f); return st.size + ':' + st.mtimeMs; } catch { return '-'; } };
   const usageStamp = (): string => stampOf(USAGE_FILE) + '|' + stampOf(feedFile());
@@ -177,7 +183,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       md.appendMarkdown(`_${SOURCE_NAME[s.source ?? 'statusline']}, written ${new Date(s.writtenAt).toLocaleTimeString()}${s.stale ? ' — **STALE**' : ''}_\n\n`);
     }
     for (const text of sections) md.appendMarkdown('---' + NL + NL + text + NL + NL);
-    if (mcp && cfg<boolean>('mcpLine', true)) md.appendMarkdown('---' + NL + NL + mcpHover(mcp) + NL + NL);
+    if (mcp && cfg<boolean>('mcpLine', true)) md.appendMarkdown('---' + NL + NL + mcpHover(mcp, mcpCost) + NL + NL);
     md.appendMarkdown('$(gear) click for menu');
     statusItem.tooltip = md;
     statusItem.show();
@@ -224,7 +230,10 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       { label: '$(symbol-color) Cycle gauge style', cmd: 'claudeStatusStrip.cycleGaugeStyle' },
       { label: '$(globe) Open claude.ai usage page', cmd: 'claudeStatusStrip.openUsagePage' }
     ];
-    if (mcp && cfg<boolean>('mcpLine', true)) items.push({ label: '$(plug) ' + mcpLine(mcp), detail: 'Configured MCP servers and the ones Claude Code called in the last ' + mcp.days + ' days', run: () => void showMcp() });
+    if (mcp && cfg<boolean>('mcpLine', true)) {
+      items.push({ label: '$(plug) ' + mcpLine(mcp), detail: mcpCost ? costLine(mcpCost) : 'Configured MCP servers and the ones Claude Code called in the last ' + mcp.days + ' days', run: () => void showMcp() });
+      items.push({ label: '$(pulse) Measure MCP token cost now', detail: 'Runs Claude Code\'s /context once (no model call, a few seconds; it starts your MCP servers as a chat does)', run: () => void measureCost(true) });
+    }
     for (const group of registry.menuGroups()) {
       items.push({ label: '', kind: vscode.QuickPickItemKind.Separator });
       for (const it of group) items.push({ label: it.label, detail: it.detail, run: () => registry.runItem(it) });
@@ -367,12 +376,80 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   }
   async function showMcp(): Promise<void> {
     if (!mcp) return;
-    await vscode.window.showQuickPick(serverRows(mcp), {
+    await vscode.window.showQuickPick(serverRows(mcp, mcpCost), {
       title: `${mcpLine(mcp)} - Claude Code calls over the last ${mcp.days} days; use in other clients unknown; not seen does not mean unused`,
       matchOnDescription: true,
       matchOnDetail: true
     });
   }
+  // MCP token cost (0.4.19): Claude Code's /context, run headless. No model call (0 turns, cost 0, measured on 2.1.295);
+  // it starts the configured MCP servers to list their tools, as opening a chat does. claudeStatusStrip.mcpMeasure:
+  // "daily" (default) measures at most once a day, a minute after start; "manual" only from the menu. Windows share
+  // the result and the last try, so several windows do not each run it.
+  let measuring = false;
+  async function measureCost(manual = false): Promise<void> {
+    if (measuring) return;
+    measuring = true;
+    void context.globalState.update(COST_TRIED_KEY, Date.now());
+    try {
+      const cwd = (vscode.workspace.workspaceFolders || [])[0]?.uri.fsPath || os.homedir();
+      const r = await measure(cwd);
+      if (r.cost) {
+        mcpCost = r.cost;
+        await context.globalState.update(COST_KEY, r.cost);
+        log('MCP cost measured: ' + r.cost.upfrontTokens + ' up front, ' + r.cost.deferredTokens + ' on use, ' + r.cost.servers.length + ' servers');
+        refresh();
+        if (manual) void vscode.window.showInformationMessage('Claude Status Strip: ' + costLine(r.cost));
+      } else {
+        log('MCP cost not measured: ' + r.reason);
+        if (manual) void vscode.window.showWarningMessage('Claude Status Strip could not measure MCP token cost: ' + r.reason + '. It needs the claude command on your PATH.');
+      }
+    } finally {
+      measuring = false;
+    }
+  }
+  const DAY = 24 * 3600 * 1000;
+  const maybeMeasure = (): void => {
+    if (!cfg<boolean>('mcpLine', true) || cfg<string>('mcpMeasure', 'daily') !== 'daily') return;
+    const latest = context.globalState.get<McpCost>(COST_KEY);
+    const tried = context.globalState.get<number>(COST_TRIED_KEY) ?? 0;
+    if (latest && typeof latest.at === 'number') mcpCost = latest;
+    const now = Date.now();
+    if ((!mcpCost || now - mcpCost.at > DAY) && now - tried > 6 * 3600 * 1000) void measureCost();
+  };
+  const costFirst = setTimeout(maybeMeasure, 60 * 1000);
+  const costTick = setInterval(maybeMeasure, 3600 * 1000);
+  subs.push({ dispose: () => { clearTimeout(costFirst); clearInterval(costTick); } });
+
+  // "Restart for x.y.z" (0.4.19): a newer build of this extension is installed but this window still runs the old one.
+  const extPath = (context.extension as { extensionPath?: unknown } | undefined)?.extensionPath;
+  const extId = String((context.extension as { id?: unknown } | undefined)?.id ?? 'thapliyalatul19.claude-status-strip');
+  const runningVersion = ownVersion(__dirname);
+  let newerVersion: string | null = null;
+  const checkNewer = (): void => {
+    const v = findNewerInstall(typeof extPath === 'string' ? extPath : undefined, extId, runningVersion);
+    if (v !== newerVersion) { newerVersion = v; registry.changed(); }
+  };
+  try {
+    subs.push(registry.api().registerChip({
+      id: 'restart-for-newer',
+      priority: 1000,
+      placement: 'start',
+      render: () => newerVersion ? {
+        text: 'Restart for ' + newerVersion,
+        tooltip: 'Version ' + newerVersion + ' of Claude Status Strip is installed, but this window still runs ' + runningVersion + '. Click to open it in the Extensions view, then press its Restart Extensions button (your editors and chats stay open).',
+        severity: 'warn'
+      } : null,
+      // The strip itself never restarts the extensions (inplaceUpdate s7); the editor's own button does, one click away.
+      onClick: () => { void vscode.commands.executeCommand('workbench.extensions.search', '@installed ' + extId); }
+    }));
+  } catch (e) {
+    log('restart chip not added: ' + (e instanceof Error ? e.message : String(e)));
+  }
+  checkNewer();
+  const newerTick = setInterval(checkNewer, 60 * 1000);
+  subs.push({ dispose: () => clearInterval(newerTick) });
+
   const mcpFirst = setTimeout(() => void scanMcp(), MCP_FIRST_MS);
   const mcpTick = setInterval(() => void scanMcp(), MCP_EVERY_MS);
   subs.push({ dispose: () => { clearTimeout(mcpFirst); clearInterval(mcpTick); } });

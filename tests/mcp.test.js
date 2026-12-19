@@ -41,7 +41,7 @@ test('configured: names and where they came from, nothing else', () => {
   assert.ok(!JSON.stringify([...m]).includes(SECRET), 'no env, header or URL value is kept');
 });
 
-test('codex table names and JSON with comments', () => {
+test('CLI agent table names and JSON with comments', () => {
   assert.deepStrictEqual(codexNames('[mcp_servers.a]\n [ mcp_servers."b c" ]\n[mcp_servers]\n[x.mcp_servers.z]\n'), ['a', 'b c']);
   assert.deepStrictEqual(parseJsonc('{"a": "// not a comment", /* c */ "b": [1,],}'), { a: '// not a comment', b: [1] });
 });

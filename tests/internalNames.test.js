@@ -27,6 +27,8 @@ const allowed = [
   // Anthropic model names the product has to recognise (limit labels, window-size lookup).
   'claude-opus-5-5', 'opus[1m]', 'Opus wk', 'Opus weekly usage', 'for example Opus',
   "display_name: 'Opus", "label: 'Opus'", "'Opus'", 'Sonnet 4.5', '`opus`',
+  // The OpenAI CLI agent, a public MCP client whose config the MCP line reads (its product name and its config folder).
+  "'Codex'", '.codex', 'Codex (user)', 'codexNames',
 ];
 
 const problems = [];
