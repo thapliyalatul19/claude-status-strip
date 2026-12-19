@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.22
+
+- No change in behaviour. The store description and the top of the README name the MCP chip, and the README has a picture of the chip and its list.
+
 ## 0.4.21
 
 - **MCP chip.** The strip shows `MCP: all good`, `MCP: 1 to remove` or `MCP: checking`. A click opens a list that starts with what to do (for example "You can remove playwright: Claude Code has not used it in 14 days", how much that saves per chat, and the command to copy), then each server with how often it was used, where it is set up and what it adds to every chat. The status bar hover leads with the same sentence.

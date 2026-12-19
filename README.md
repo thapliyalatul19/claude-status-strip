@@ -2,7 +2,7 @@
 
 # Status Strip for Claude Code
 
-**See your Claude Code usage and remaining context.** Keep track of your 5-hour and weekly usage limits, the time to each reset and the estimated context left, right in VS Code or Cursor. The usage numbers come from a terminal Claude Code session (the `claude` command).
+**See your Claude Code usage and remaining context.** Keep track of your 5-hour and weekly usage limits, the time to each reset and the estimated context left, right in VS Code or Cursor. An MCP chip tells you when an MCP server you set up has gone unused, what removing it saves in every chat, and the command to do it. The usage numbers come from a terminal Claude Code session (the `claude` command).
 
 **[Install from VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip)** · **[Install for Cursor (Open VSX)](https://open-vsx.org/extension/thapliyalatul19/claude-status-strip)** · [Website](https://extensions.flowmarshal.ai/claude-status-strip/) · [View on GitHub](https://github.com/thapliyalatul19/claude-status-strip) · [Features](#features) · [Getting started](#getting-started) · [Privacy](#privacy-and-security)
 
@@ -25,6 +25,10 @@ Local processing · No login token access · Open source
 - **Old readings are marked.** A reading older than 30 minutes is marked STALE; a limit that is used up shows in red with the countdown to the reset.
 - **Your MCP servers at a glance.** An **MCP** chip on the strip says in one line whether there is anything to do: `MCP: all good`, or `MCP: 1 to remove` when Claude Code has not used a server you set up in the last 14 days. Click it for the list: what to do first (with the exact command to copy), then each server with how often Claude Code used it, where it is set up, and how many tokens it adds to every chat. The numbers come from your own chat history and Claude Code's `/context`, read once a day with no model call. Servers set up only for other editors are listed, but their use there is not tracked.
 - **Your place and style.** Below or above the chat, in the side bar, or as a status bar summary; text, bars or rings.
+
+![The strip with an amber MCP: 1 to remove chip, and its list below. The list starts with: You can remove old-notes: Claude Code has not used it in 14 days. Then Remove old-notes, which saves about 270 tokens in every chat and copies the command. Then each server: old-notes not used in 14 days, github used a lot (212 times), docs-search used sometimes (41 times), browser used sometimes (6 times), each with how many tokens it adds to every chat](images/v4/mcp.png)
+
+*The MCP chip and its list: the first line says what to do. Sample data.*
 
 Bars are the default. For numbers only or rings, set `claudeStatusStrip.gaugeStyle` to `"text"` or `"rings"`, or run **Claude Status Strip: Cycle Gauge Style**.
 
