@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.19
+
+- **MCP token cost.** Once a day the strip reads Claude Code's own `/context` (no model call) and the MCP line says what MCP costs: the tokens every chat pays up front (tool names and server instructions), and each server's tool definitions, which load only when one of its tools is used. The menu list shows it per server, and **Measure MCP token cost now** runs it at once. Setting `claudeStatusStrip.mcpMeasure` (`daily` or `manual`).
+- **Restart for x.y.z.** When a newer version of the strip is installed but this window still runs the old one, a chip says so; a click opens it in the Extensions view, where the editor's Restart Extensions button starts the new version.
+
 ## 0.4.18
 
 - **Add-on buttons work on the first click.** A press on a chip that another extension adds (for example an account button) used to be lost when the strip repainted or resized between the press and the release, which it often does right after a click. The chip is now matched by its id, so the click arrives every time. Keyboard Enter and Space still work.

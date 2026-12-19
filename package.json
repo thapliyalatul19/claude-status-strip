@@ -2,7 +2,7 @@
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
 	"description": "Claude Code 5-hour and weekly limits, reset countdowns and context left in VS Code and Cursor. Unofficial.",
-	"version": "0.4.18",
+	"version": "0.4.19",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
@@ -211,6 +211,15 @@
 					"minimum": 1,
 					"maximum": 90,
 					"description": "How many days of Claude Code chats the MCP line counts calls from (1 to 90)."
+				},
+				"claudeStatusStrip.mcpMeasure": {
+					"type": "string",
+					"enum": [
+						"daily",
+						"manual"
+					],
+					"default": "daily",
+					"description": "MCP token cost: \"daily\" runs Claude Code's /context once a day (no model call; it starts your MCP servers as a chat does) and shows what MCP costs every chat and each server's tool definitions. \"manual\": only from the menu."
 				}
 			}
 		}
