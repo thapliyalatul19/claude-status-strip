@@ -51,6 +51,7 @@ const NL = String.fromCharCode(10);
 const REPAINT_MS = 30 * 1000; // a repaint only re-reads the local file
 const POLL_MS = 5 * 1000; // a stat of two small files
 const MCP_FIRST_MS = 20 * 1000;
+const FAILED_KEY = '__claudeStatusStripFailedInPlace';
 const MCP_EVERY_MS = 15 * 60 * 1000;
 
 export interface Core {
@@ -427,27 +428,28 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   const runningVersion = ownVersion(__dirname);
   let newerVersion: string | null = null;
   const checkNewer = (): void => {
-    const v = findNewerInstall(typeof extPath === 'string' ? extPath : undefined, extId, runningVersion);
+    const found = findNewerInstall(typeof extPath === 'string' ? extPath : undefined, extId, runningVersion);
+    // A build that failed to start in place in this window is not offered again until the window opens anew.
+    const v = found && (globalThis as Record<string, unknown>)[FAILED_KEY] === found ? null : found;
     if (v !== newerVersion) { newerVersion = v; registry.changed(); }
   };
   try {
     subs.push(registry.api().registerChip({
-      id: 'restart-for-newer',
+      id: 'update-installed',
       priority: 1000,
       placement: 'start',
       render: () => newerVersion ? {
-        text: 'Restart for ' + newerVersion,
-        tooltip: 'Version ' + newerVersion + ' of Claude Status Strip is installed, but this window still runs ' + runningVersion + '. Click to open it in the Extensions view, then press its Restart Extensions button (your editors and chats stay open).',
+        text: 'Update to ' + newerVersion,
+        tooltip: 'Version ' + newerVersion + ' of Claude Status Strip is installed (the editor updated it), but this window still runs ' + runningVersion + '. Click to start ' + newerVersion + ' in this window now: no reload, no restart.',
         severity: 'warn'
       } : null,
-      // The strip itself never restarts the extensions (inplaceUpdate s7); the editor's own button does, one click away.
-      onClick: () => { void vscode.commands.executeCommand('workbench.extensions.search', '@installed ' + extId); }
+      onClick: () => { if (newerVersion) handOff(newerVersion); }
     }));
   } catch (e) {
     log('restart chip not added: ' + (e instanceof Error ? e.message : String(e)));
   }
   checkNewer();
-  const newerTick = setInterval(checkNewer, 60 * 1000);
+  const newerTick = setInterval(checkNewer, 30 * 1000);
   subs.push({ dispose: () => clearInterval(newerTick) });
 
   const mcpFirst = setTimeout(() => void scanMcp(), MCP_FIRST_MS);
@@ -510,12 +512,48 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   });
   subs.push(heartbeat);
 
+  // In-place update from the editor's own install (0.4.20). When the editor installs a newer build (store auto-update,
+  // or an install by hand), this core starts that build's core in the same window and hands everything to it: the
+  // views, the pane, the status bar item and the add-on registry. The fixed shell keeps calling this object, which from
+  // then on forwards each call to the new core. If the new core fails to start, a fresh copy of this one starts again.
+  let next: Core | null = null;
+  let stopped = false;
+  const stopSelf = (): void => {
+    if (stopped) return;
+    stopped = true;
+    for (const d of subs) { try { d.dispose(); } catch (e) { log('stop: ' + (e instanceof Error ? e.message : String(e))); } }
+  };
+  function handOff(version: string): void {
+    if (next || stopped || typeof extPath !== 'string') return;
+    const root = path.join(path.dirname(extPath), path.basename(extPath).replace(/-\d+\.\d+\.\d+(-[\w-]+)?$/, '') + '-' + version);
+    const dirs = fs.existsSync(root) ? [root] : fs.readdirSync(path.dirname(extPath)).filter((n) => n.toLowerCase().startsWith(extId.toLowerCase() + '-' + version)).map((n) => path.join(path.dirname(extPath), n));
+    const target = dirs.find((d) => fs.existsSync(path.join(d, 'out', 'core.js')));
+    if (!target) { log('update ' + version + ': no core found next to ' + extPath); void vscode.commands.executeCommand('workbench.extensions.search', '@installed ' + extId); return; }
+    const outDir = path.join(target, 'out') + path.sep;
+    for (const k of Object.keys(require.cache)) if (k.startsWith(outDir)) delete require.cache[k];
+    const ctx = { ...context, extensionPath: target, asAbsolutePath: (rel: string) => path.join(target, rel) } as unknown as vscode.ExtensionContext;
+    stopSelf();
+    try {
+      const mod = require(path.join(target, 'out', 'core.js')) as { start: typeof start };
+      next = mod.start(host, ctx, statusItem, registry, log);
+    } catch (e) {
+      log('update ' + version + ' failed to start, ' + runningVersion + ' starts again: ' + (e instanceof Error ? e.message : String(e)));
+      (globalThis as Record<string, unknown>)[FAILED_KEY] = version;
+      next = start(host, context, statusItem, registry, log);
+      try { void vscode.window.showWarningMessage('Claude Status Strip ' + version + ' did not start in place; ' + runningVersion + ' keeps running. It starts the next time the window opens.'); } catch { /* cosmetic */ }
+      return;
+    }
+    // Outside the try: a failing notice must never be taken for a failed start.
+    log('updated in place: ' + runningVersion + ' -> ' + version);
+    try { void vscode.window.setStatusBarMessage?.('Claude Status Strip updated to ' + version, 5000); } catch { /* cosmetic */ }
+  }
+
   return {
-    dispose: () => { for (const d of subs) d.dispose(); },
-    viewAdded: (v) => { strip.adoptView(v); look.post(v.webview); },
+    dispose: () => { if (next) next.dispose(); else stopSelf(); },
+    viewAdded: (v) => { if (next) next.viewAdded(v); else { strip.adoptView(v); look.post(v.webview); } },
     // Called for a pane VS Code brought back after a window start: if its group came back large, it is shrunk once.
-    panelAdded: (p) => { strip.adoptPanel(p, true); look.post(p.webview); },
-    onMessage,
-    command: (id) => void command(id)
+    panelAdded: (p) => { if (next) next.panelAdded(p); else { strip.adoptPanel(p, true); look.post(p.webview); } },
+    onMessage: (m) => { if (next) next.onMessage(m); else onMessage(m); },
+    command: (id) => { if (next) next.command(id); else void command(id); }
   };
 }
