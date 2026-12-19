@@ -2,7 +2,7 @@
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
 	"description": "Claude Code 5-hour and weekly limits, reset countdowns and context left in VS Code and Cursor. Unofficial.",
-	"version": "0.4.17",
+	"version": "0.4.18",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
@@ -43,7 +43,8 @@
 		"token usage",
 		"developer productivity",
 		"ai coding",
-		"cursor"
+		"cursor",
+		"mcp"
 	],
 	"engines": {
 		"vscode": "^1.90.0"
@@ -128,10 +129,10 @@
 					"description": "How the 5h / WK gauges are drawn: bars (the default), rings or text (numbers only). Fill = percent used; the tick/dot = share of the window elapsed. Colour: in text it shows how much is used; in bars and rings it shows pace (share used against share of the window elapsed)."
 				},
 				"claudeStatusStrip.autoSetup": {
-				  "type": "boolean",
-				  "default": true,
-				  "scope": "machine",
-				  "description": "On by default. The first time the extension runs after install, it adds its status line entry to your Claude Code settings file (~/.claude/settings.json), so the strip works with nothing to paste. Only the statusLine key is changed; a status line of your own is kept and still prints. A backup is written first (settings.json.bak-claude-status-strip) and the notice has an Undo button. It runs once; turn this off before installing to do the set-up by hand."
+					"type": "boolean",
+					"default": true,
+					"scope": "machine",
+					"description": "On by default. The first time the extension runs after install, it adds its status line entry to your Claude Code settings file (~/.claude/settings.json), so the strip works with nothing to paste. Only the statusLine key is changed; a status line of your own is kept and still prints. A backup is written first (settings.json.bak-claude-status-strip) and the notice has an Undo button. It runs once; turn this off before installing to do the set-up by hand."
 				},
 				"claudeStatusStrip.autoOpen": {
 					"type": "string",
@@ -198,6 +199,18 @@
 					"default": 30,
 					"minimum": 1,
 					"description": "Minutes after which a reading is marked STALE. The status line updates only while a Claude Code session is replying, so an idle gap is normal."
+				},
+				"claudeStatusStrip.mcpLine": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show the MCP line in the status bar hover and the menu: how many MCP servers are configured on this computer and how many Claude Code called in the last days. Reads config file names and Claude Code's own chat files; starts no server and makes no network request."
+				},
+				"claudeStatusStrip.mcpSeenDays": {
+					"type": "number",
+					"default": 14,
+					"minimum": 1,
+					"maximum": 90,
+					"description": "How many days of Claude Code chats the MCP line counts calls from (1 to 90)."
 				}
 			}
 		}

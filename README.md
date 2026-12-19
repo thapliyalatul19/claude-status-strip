@@ -20,16 +20,17 @@ Local processing · No login token access · Open source
 
 - **5-hour and weekly use, with a countdown.** The share of each limit you have used, and the time until it resets.
 - **A warning before the limit.** With bars, the colour shows your pace: green, then amber, then red as you run ahead of the time passed. In text mode, the numbers turn yellow from 85% used and red from 95%.
-- **Your pace, as an estimate.** A `?` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets.
+- **Your pace, as an estimate.** A `!` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets. At 100% the mark reads `full` and the reset countdown stays on screen.
 - **Context left.** The Context chip shows how much context is left in the chat you are in, as a percent and in tokens.
 - **Old readings are marked.** A reading older than 30 minutes is marked STALE; a limit that is used up shows in red with the countdown to the reset.
+- **Your MCP servers at a glance.** The status bar hover has one line, `MCP: 9 configured / 6 seen`: the MCP servers set up in Claude Code, Cursor, Claude Desktop, VS Code, Windsurf and the OpenAI command-line agent, and how many of them Claude Code actually called in the last 14 days. The menu lists each server, where it is configured and its call count, so a server you set up once and forgot is easy to spot. Use in other clients is shown as unknown, and a server that was not called is not called unused.
 - **Your place and style.** Below or above the chat, in the side bar, or as a status bar summary; text, bars or rings.
 
 Bars are the default. For numbers only or rings, set `claudeStatusStrip.gaugeStyle` to `"text"` or `"rings"`, or run **Claude Status Strip: Cycle Gauge Style**.
 
-![Four strips stacked: normal at 9% in green, near the limit at 88% in red, limit reached at 100% in red with a ? mark and 41 minutes to the reset, and after the reset at 2% in green](images/v4/states.png)
+![Five strips stacked: normal at 9% in green, near the limit at 88% in red, a pace warning at 80% with a ! mark, limit reached at 100% in red with a full mark and 40 minutes to the reset, and after the reset at 2% in green](images/v4/states.png)
 
-*Normal, near the limit, limit reached, and the first reading after the reset. Sample data.*
+*Normal, near the limit, a pace warning, limit reached, and the first reading after the reset. Sample data.*
 
 ![The strip with three labels: the tick shows the share of the 5-hour window that has passed, the countdown shows the time to the reset, and the Context chip shows the context left in this chat](images/v4/annotated.png)
 
@@ -100,7 +101,7 @@ The extension keeps a status line of your own when it sets itself up on first ru
 
 - **Network:** none. The extension makes no network requests. The one web action is opening `https://claude.ai/settings/usage` in your browser when you pick it in the menu.
 - **Login token:** it does not read your Claude login token, your keychain or any credentials file, and it calls no Anthropic API.
-- **Files it reads:** its usage file `~/.claude-status-strip/usage.json` (written by the status-line script) and the optional feed file; Claude Code's small session files in `~/.claude/sessions`; only the `model` value of `~/.claude/settings.json`; and, for the chats of this window, the last 512 KiB of each chat file (for token counts) and its first 256 KiB and last 2 MiB (for the title). It keeps only numbers, model ids and titles. No message text is shown, stored or sent.
+- **Files it reads:** its usage file `~/.claude-status-strip/usage.json` (written by the status-line script) and the optional feed file; Claude Code's small session files in `~/.claude/sessions`; only the `model` value of `~/.claude/settings.json`; and, for the chats of this window, the last 512 KiB of each chat file (for token counts) and its first 256 KiB and last 2 MiB (for the title). For the MCP line: the server names in the MCP config files listed under Features (only the names; commands, environment values, headers and addresses are not kept), and Claude Code's chat files from the last 14 days in `~/.claude/projects`, of which it keeps only the server part of MCP tool-call names and a count. It keeps only numbers, model ids, titles and server names. No message text is shown, stored or sent.
 - **Files it writes:** only its own folder `~/.claude-status-strip/`, the editor's storage for this extension (recent 5-hour readings, for the pace mark), and the gauge style when you change it. It writes your Claude settings file (`~/.claude/settings.json`) once, on first run, to add or wrap the one `statusLine` key (backup `settings.json.bak-claude-status-strip`, Undo button, off with `claudeStatusStrip.autoSetup`); it never writes any other key there. The optional heartbeat file is off by default.
 - **Programs it starts:** to match chats to windows, a short process-list command when a new chat appears, at most once every 20 seconds: PowerShell `Get-CimInstance Win32_Process` on Windows, `ps` on macOS; on Linux it reads `/proc` and starts nothing. `claudeStatusStrip.contextMatchWindow` turns this off.
 - **Update folder (off by default):** if you set `claudeStatusStrip.update.folder`, a click on the **Update** chip installs a newer `.vsix` from that folder, so point it only at a folder you trust.
@@ -141,7 +142,7 @@ Every colour comes with the number itself, so you can read the state without the
 | Context chip | 25% or more left | below 25% left | not used | below 10% left |
 
 - Bars and rings compare use with the time passed: 61% of the week used when 40% of the week has gone is ahead of pace, so the gauge is red. When the reset time is not known, they use the text-gauge thresholds instead.
-- The `?` mark shows when your use over the last 3 hours would reach the 5-hour limit before it resets (it needs at least two readings 15 minutes apart). It also shows at 100%.
+- The `!` mark shows when your use over the last 3 hours would reach the 5-hour limit before it resets (it needs at least two readings 15 minutes apart). At 100% the mark reads `full`. While either mark is on, the 5-hour reset countdown is never dropped to save space.
 - The status bar item takes the more severe of the usage and chip colours. It is also yellow when the reading is stale.
 
 ### How fresh the numbers are
@@ -179,6 +180,8 @@ Every colour comes with the number itself, so you can read the state without the
 | `claudeStatusStrip.autoOpen` | `below` | Open the strip by itself as a thin row `below` or `above` the chat tab, once per window. `off`: only the menu opens it. |
 | `claudeStatusStrip.staleAfterMinutes` | `30` | Age after which a reading is marked STALE. |
 | `claudeStatusStrip.contextChipEnabled` | `true` | Show the Context chip. |
+| `claudeStatusStrip.mcpLine` | `true` | Show the MCP line (configured MCP servers and the ones Claude Code called) in the status bar hover and the menu. Off: no MCP file is read. |
+| `claudeStatusStrip.mcpSeenDays` | `14` | Days of Claude Code chats the MCP line counts calls from, 1 to 90. |
 | `claudeStatusStrip.contextWindowOverride` | `0` | Window size in tokens for the Context chip; 0 = automatic. |
 | `claudeStatusStrip.contextShowUsed` | `false` | Show the share used (`14% used`) instead of the share left. |
 | `claudeStatusStrip.contextMatchWindow` | `true` | Match each chat to its editor window. Off: nothing is started and the chip shows the newest chat in the workspace folder. |
@@ -209,6 +212,7 @@ The last four settings apply to this machine only. A window still running 0.4.7 
 - The built-in window sizes cover only the current Claude 5 model ids and `[1m]` ids. Other models need `claudeStatusStrip.contextWindowOverride` for a percent.
 - On an operating system other than Windows, macOS or Linux, chats cannot be matched to windows.
 - After a Claude Code update the strip can stop working until it is updated.
+- The MCP line counts calls made by Claude Code only. Servers that come from claude.ai connectors or plugins are in no config file, so they show as seen but not configured. It does not measure how much context a server takes.
 
 ## Troubleshooting
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.18
+
+- **Add-on buttons work on the first click.** A press on a chip that another extension adds (for example an account button) used to be lost when the strip repainted or resized between the press and the release, which it often does right after a click. The chip is now matched by its id, so the click arrives every time. Keyboard Enter and Space still work.
+- **Numbers stay live.** The strip now checks its usage files every 5 seconds and repaints when one changed, repaints when the window gets focus or the strip is shown again, recovers a folder watcher that stopped, and a repaint that fails is logged and no longer stops later repaints.
+- **Clearer 5-hour mark.** The pace warning is `!` (it was `?`, which read as "unknown"). At 100% the mark reads `full`, and while a mark is on the reset countdown stays visible at every width, in text, bars and rings.
+- **MCP line.** The status bar hover shows `MCP: <configured> configured / <seen> seen`, and the menu lists each server with where it is configured and how often Claude Code called it in the last 14 days. Settings `claudeStatusStrip.mcpLine` and `claudeStatusStrip.mcpSeenDays`. No server is started and nothing goes over the network.
+
 ## 0.4.17
 
 - **Works right after install, nothing to paste.** The first time the extension runs, it adds its status line entry to your Claude Code settings file (`~/.claude/settings.json`) by itself. Only the `statusLine` key changes. A status line of your own is kept and still prints. A backup is written first, the notice has an **Undo** button, and it runs once. A settings file that is not plain JSON, or a status line of your own whose command holds a double quote, is left alone, and the manual **Set up status line** command is still there. Turn it off with `claudeStatusStrip.autoSetup`.
