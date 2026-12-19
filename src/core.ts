@@ -27,8 +27,9 @@ import { AutoSetupResult, autoInstallStatusLine, installScript, isInstalledExten
 import { Host, StripState, StripViewProvider } from './stripView';
 import { startLook } from './look';
 import { startHeartbeat, ownVersion } from './heartbeat';
-import { CallScanner, DEFAULT_LIMITS, McpSummary, configuredServers, costLine, mcpHover, mcpLine, serverRows, summarize } from './mcp';
+import { CallScanner, DEFAULT_LIMITS, McpSummary, configuredServers, summarize } from './mcp';
 import { McpCost, measure } from './mcpCost';
+import { advise } from './mcpAdvice';
 import { findNewerInstall } from './restartHint';
 
 /**
@@ -184,7 +185,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       md.appendMarkdown(`_${SOURCE_NAME[s.source ?? 'statusline']}, written ${new Date(s.writtenAt).toLocaleTimeString()}${s.stale ? ' — **STALE**' : ''}_\n\n`);
     }
     for (const text of sections) md.appendMarkdown('---' + NL + NL + text + NL + NL);
-    if (mcp && cfg<boolean>('mcpLine', true)) md.appendMarkdown('---' + NL + NL + mcpHover(mcp, mcpCost) + NL + NL);
+    if (mcp && cfg<boolean>('mcpLine', true)) md.appendMarkdown('---' + NL + NL + advise(mcp, mcpCost).hover + NL + NL);
     md.appendMarkdown('$(gear) click for menu');
     statusItem.tooltip = md;
     statusItem.show();
@@ -232,8 +233,9 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       { label: '$(globe) Open claude.ai usage page', cmd: 'claudeStatusStrip.openUsagePage' }
     ];
     if (mcp && cfg<boolean>('mcpLine', true)) {
-      items.push({ label: '$(plug) ' + mcpLine(mcp), detail: mcpCost ? costLine(mcpCost) : 'Configured MCP servers and the ones Claude Code called in the last ' + mcp.days + ' days', run: () => void showMcp() });
-      items.push({ label: '$(pulse) Measure MCP token cost now', detail: 'Runs Claude Code\'s /context once (no model call, a few seconds; it starts your MCP servers as a chat does)', run: () => void measureCost(true) });
+      const a = advise(mcp, mcpCost);
+      items.push({ label: (a.action ? '$(warning) ' : '$(check) ') + a.chipText, detail: a.headline, run: () => void showMcp() });
+      items.push({ label: '$(refresh) Check MCP servers again now', detail: 'Normally checked once a day. Takes a few seconds and uses none of your Claude allowance.', run: () => void measureCost(true) });
     }
     for (const group of registry.menuGroups()) {
       items.push({ label: '', kind: vscode.QuickPickItemKind.Separator });
@@ -369,6 +371,8 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       const r = await scanner.scan({ ...DEFAULT_LIMITS, days });
       mcp = summarize(configured, r.calls, days, r.filesRead, r.partial, Date.now());
       refresh();
+      // A first pass cut short by the size limit goes on 30 s later, not in 15 minutes.
+      if (r.partial) { const again = setTimeout(() => void scanMcp(), 30 * 1000); subs.push({ dispose: () => clearTimeout(again) }); }
     } catch (e) {
       log('MCP scan failed: ' + (e instanceof Error ? e.message : String(e)));
     } finally {
@@ -377,11 +381,17 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   }
   async function showMcp(): Promise<void> {
     if (!mcp) return;
-    await vscode.window.showQuickPick(serverRows(mcp, mcpCost), {
-      title: `${mcpLine(mcp)} - Claude Code calls over the last ${mcp.days} days; use in other clients unknown; not seen does not mean unused`,
+    const a = advise(mcp, mcpCost);
+    const picks = a.items.map((i) => i.separator ? { label: i.label, kind: vscode.QuickPickItemKind.Separator } : { label: i.label, description: i.description, detail: i.detail, copy: i.copy });
+    const sel = await vscode.window.showQuickPick(picks as (vscode.QuickPickItem & { copy?: string })[], {
+      title: a.headline,
       matchOnDescription: true,
       matchOnDetail: true
     });
+    if (sel?.copy) {
+      await vscode.env.clipboard.writeText(sel.copy);
+      void vscode.window.showInformationMessage('Copied: ' + sel.copy + ' (paste it in a terminal and press Enter).');
+    }
   }
   // MCP token cost (0.4.19): Claude Code's /context, run headless. No model call (0 turns, cost 0, measured on 2.1.295);
   // it starts the configured MCP servers to list their tools, as opening a chat does. claudeStatusStrip.mcpMeasure:
@@ -400,7 +410,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
         await context.globalState.update(COST_KEY, r.cost);
         log('MCP cost measured: ' + r.cost.upfrontTokens + ' up front, ' + r.cost.deferredTokens + ' on use, ' + r.cost.servers.length + ' servers');
         refresh();
-        if (manual) void vscode.window.showInformationMessage('Claude Status Strip: ' + costLine(r.cost));
+        if (manual && mcp) void vscode.window.showInformationMessage(advise(mcp, r.cost).headline);
       } else {
         log('MCP cost not measured: ' + r.reason);
         if (manual) void vscode.window.showWarningMessage('Claude Status Strip could not measure MCP token cost: ' + r.reason + '. It needs the claude command on your PATH.');
@@ -451,6 +461,22 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   checkNewer();
   const newerTick = setInterval(checkNewer, 30 * 1000);
   subs.push({ dispose: () => clearInterval(newerTick) });
+
+  // The MCP chip (0.4.21): says at a glance whether there is something to do; a click opens the list.
+  try {
+    subs.push(registry.api().registerChip({
+      id: 'mcp',
+      priority: 5,
+      render: () => {
+        if (!mcp || !cfg<boolean>('mcpLine', true)) return null;
+        const a = advise(mcp, mcpCost);
+        return { text: a.chipText, tooltip: a.headline + ' Click for details.', severity: a.action ? 'warn' : 'ok' };
+      },
+      onClick: () => { void showMcp(); }
+    }));
+  } catch (e) {
+    log('MCP chip not added: ' + (e instanceof Error ? e.message : String(e)));
+  }
 
   const mcpFirst = setTimeout(() => void scanMcp(), MCP_FIRST_MS);
   const mcpTick = setInterval(() => void scanMcp(), MCP_EVERY_MS);
