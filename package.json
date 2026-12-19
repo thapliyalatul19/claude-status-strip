@@ -2,7 +2,7 @@
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
 	"description": "Claude Code 5-hour and weekly limits, reset countdowns and context left in VS Code and Cursor. Unofficial.",
-	"version": "0.4.19",
+	"version": "0.4.20",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.20
+
+- **Store updates start in place.** When the editor installs a newer version of the strip (a store auto-update or an install by hand), an **Update to x.y.z** chip appears in each open window. A click starts the new version in that window at once, with no reload and no extension restart. If the new version fails to start, the old one keeps running and the chip is not offered again until the window opens anew. This replaces 0.4.19's **Restart for x.y.z** chip. It works from windows that run 0.4.20 or later.
+
 ## 0.4.19
 
 - **MCP token cost.** Once a day the strip reads Claude Code's own `/context` (no model call) and the MCP line says what MCP costs: the tokens every chat pays up front (tool names and server instructions), and each server's tool definitions, which load only when one of its tools is used. The menu list shows it per server, and **Measure MCP token cost now** runs it at once. Setting `claudeStatusStrip.mcpMeasure` (`daily` or `manual`).

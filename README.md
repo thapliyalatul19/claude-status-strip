@@ -213,7 +213,7 @@ The last four settings apply to this machine only. A window still running 0.4.7 
 - The built-in window sizes cover only the current Claude 5 model ids and `[1m]` ids. Other models need `claudeStatusStrip.contextWindowOverride` for a percent.
 - On an operating system other than Windows, macOS or Linux, chats cannot be matched to windows.
 - After a Claude Code update the strip can stop working until it is updated.
-- When a newer version of the strip is installed but a window still runs the old one, a **Restart for x.y.z** chip appears; a click opens it in the Extensions view, where the editor's **Restart Extensions** button starts the new version.
+- When the editor installs a newer version of the strip (a store update), an **Update to x.y.z** chip appears in each open window; a click starts the new version in that window at once, with no reload or restart. If it cannot start, the old version keeps running and the new one starts the next time the window opens.
 - The MCP line counts calls made by Claude Code only. Servers that come from claude.ai connectors or plugins are in no config file, so they show as seen but not configured. It does not measure how much context a server takes.
 
 ## Troubleshooting
