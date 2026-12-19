@@ -336,6 +336,9 @@ export class StripViewProvider {
     view.webview.options = { enableScripts: true };
     view.webview.html = this.html(false);
     if (this.lastState) view.webview.postMessage({ type: 'state', data: this.lastState });
+    // 0.4.18: a view shown again gets the newest numbers at once, not at the next repaint.
+    const vis = (view as { onDidChangeVisibility?: vscode.Event<void> }).onDidChangeVisibility;
+    if (typeof vis === 'function') vis.call(view, () => { if (view.visible && this.lastState) view.webview.postMessage({ type: 'state', data: this.lastState }); });
   }
 
   adoptPanel(panel: vscode.WebviewPanel, restored = false): void {
@@ -352,6 +355,8 @@ export class StripViewProvider {
     tagged.__stripShrinkSub = panel.onDidChangeViewState((e) => {
       // A restored pane that was not on screen at the window start is looked at when it first shows.
       if (e.webviewPanel.visible && !e.webviewPanel.active && this.restorePending.has(panel)) this.lookAtRestored(panel, RESTORE_TRIES);
+      // 0.4.18: a pane shown again gets the newest numbers at once.
+      if (e.webviewPanel.visible && this.lastState) panel.webview.postMessage({ type: 'state', data: this.lastState });
       if (e.webviewPanel.active) {
         if (this.token.pending(this.clock())) this.runNow(() => void this.restoreLayout());
         else this.schedule(() => void this.restoreLayout(), 300);
@@ -565,10 +570,20 @@ ${GAUGE_CSS}
 </div>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
-  let st = null;
+  let st = null, stKey = '';
   const $ = (id) => document.getElementById(id);
   // Any click or touch inside the strip (window, capture phase: sees chips, gear and empty space): tells the extension a person is using it, so the shrink is never held back.
   window.addEventListener('pointerdown', () => vscode.postMessage({ cmd: 'input' }), true);
+  // 0.4.18 (owner 12-18: an account button took 5-10 clicks): a press on an add-on chip is remembered by the chip's id and
+  // sent on release, wherever the release lands. The click above starts a shrink, and the repaint it causes replaces
+  // the chip under the pointer, so a plain 'click' (press and release on the SAME element) was usually never fired.
+  let press = null;
+  function addonAt(t) { const el = t && t.closest ? t.closest('[data-addon]') : null; return el ? el.getAttribute('data-addon') : null; }
+  function sendAddon(id) { vscode.postMessage({ cmd: 'addon', id: id }); }
+  window.addEventListener('pointerdown', (e) => { const id = e.button === 0 ? addonAt(e.target) : null; press = id ? { id: id, at: Date.now() } : null; }, true);
+  window.addEventListener('pointerup', (e) => { const p = press; press = null; if (p && e.button === 0 && Date.now() - p.at < 3000) sendAddon(p.id); }, true);
+  window.addEventListener('pointercancel', () => { press = null; }, true);
+  window.addEventListener('blur', () => { press = null; });
   $('gear').addEventListener('click', () => vscode.postMessage({ cmd: 'menu' }));
 
   ${GAUGE_JS}
@@ -653,7 +668,11 @@ ${GAUGE_CSS}
           : 'chip div addon' + (v.severity ? ' ' + v.severity : '');
         el.textContent = v.text;
         if (v.tooltip) el.title = v.tooltip;
-        if (a.clickable) el.addEventListener('click', () => vscode.postMessage({ cmd: 'addon', id: a.id }));
+        if (a.clickable) {
+          el.setAttribute('data-addon', a.id);
+          // Mouse and touch go through press/release above; a click with no pointer (Enter or Space on the focused chip) is sent here.
+          el.addEventListener('click', (e) => { if (e.detail === 0) sendAddon(a.id); });
+        }
         box.appendChild(el);
       }
     }
@@ -673,7 +692,9 @@ ${GAUGE_CSS}
     $('pw').className = 'pct ' + cls(pw);
     $('p5').title = withColour(winTitle(f, '5-hour'), f, true);
     $('pw').title = withColour(winTitle(w, '7-day'), w, false);
-    $('r5').textContent = f.state === 'ok' ? resetText(countdown(f.resetsAt), level) : '';
+    // 0.4.18: while the 5h badge is on, its reset time is never dropped for space (owner 12-18: no reset time was visible).
+    const keep5 = !!(st.five && f.state === 'ok' && st.five.badge);
+    $('r5').textContent = f.state === 'ok' ? resetText(countdown(f.resetsAt), keep5 ? Math.min(level, 5) : level) : '';
     $('rw').textContent = w.state === 'ok' ? resetText(countdown(w.resetsAt), level) : '';
     // 5h hover card + state badge (warn: limit predicted before the reset; exhausted: 100%).
     if (st.five && f.state === 'ok') {
@@ -730,11 +751,16 @@ ${GAUGE_CSS}
         { id: 'wk', label: lab('weekly'), name: 'Weekly usage', pct: pw, elapsedPct: w.state === 'ok' ? ew : null, reset: w.state === 'ok' ? countdown(w.resetsAt) : '', cls: paceClass(pw, w.state === 'ok' ? ew : null), title: $('pw').title }
       ];
       $('gauges').innerHTML = gg.map((g) => gaugeHtml(gs, g)).join('');
-      for (const e of $('gauges').querySelectorAll('.sub.reset')) e.textContent = resetText(e.textContent, level);
+      for (const e of $('gauges').querySelectorAll('.sub.reset')) e.textContent = resetText(e.textContent, keep5 && e.closest('#g-5h') ? Math.min(level, 5) : level);
     }
   }
   window.addEventListener('message', (e) => {
-    if (e.data && e.data.type === 'state') { st = e.data.data; render(); }
+    if (e.data && e.data.type === 'state') {
+      // 0.4.18: the same state again (a repaint with nothing new) does not redraw, so chips are not rebuilt for nothing.
+      const key = JSON.stringify(e.data.data);
+      if (key === stKey && st) return;
+      stKey = key; st = e.data.data; render();
+    }
     else if (e.data && e.data.type === 'look') applyLook(e.data);
   });
   window.addEventListener('resize', render);
