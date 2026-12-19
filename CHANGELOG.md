@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.21
+
+- **MCP chip.** The strip shows `MCP: all good`, `MCP: 1 to remove` or `MCP: checking`. A click opens a list that starts with what to do (for example "You can remove playwright: Claude Code has not used it in 14 days", how much that saves per chat, and the command to copy), then each server with how often it was used, where it is set up and what it adds to every chat. The status bar hover leads with the same sentence.
+- It never suggests removing a server before the whole 14 days of chat history has been read, and never for a server set up only in another editor.
+
 ## 0.4.20
 
 - **Store updates start in place.** When the editor installs a newer version of the strip (a store auto-update or an install by hand), an **Update to x.y.z** chip appears in each open window. A click starts the new version in that window at once, with no reload and no extension restart. If the new version fails to start, the old one keeps running and the chip is not offered again until the window opens anew. This replaces 0.4.19's **Restart for x.y.z** chip. It works from windows that run 0.4.20 or later.
