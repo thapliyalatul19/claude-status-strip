@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.23
+
+- No change in behaviour. The store description and README describe the MCP check by what it does for you: it finds the MCP servers you never use, so every chat starts lighter.
+
 ## 0.4.22
 
 - No change in behaviour. The store description and the top of the README name the MCP chip, and the README has a picture of the chip and its list.

@@ -1,8 +1,8 @@
 {
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
-	"description": "Claude Code 5-hour and weekly limits, reset countdowns, context left and which MCP servers you actually use, in VS Code and Cursor. Unofficial.",
-	"version": "0.4.22",
+	"description": "Claude Code 5-hour and weekly limits, reset countdowns and context left in VS Code and Cursor, and it finds the MCP servers you never use so every chat starts lighter. Unofficial.",
+	"version": "0.4.23",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
