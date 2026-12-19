@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.25
+
+- **The MCP list stays open.** Clicking the MCP chip (or the Menu button) opened the list, and it closed again at once. The strip's own resize moved editor focus right after the click, and a list that loses focus closes. Both lists now ignore focus loss, the strip no longer moves focus while one is open, and a chip acts on the press instead of waiting for a release the webview could miss.
+- **Wording that matches what is measured.** The strip counts the Claude Code calls it can see in this computer's chat history, each dated by its own time, so it now says "no observed calls in the last 14 days" rather than implying a server is unused. Token figures say "can consume ... at startup"; every saving figure says "estimated".
+- **Listing.** Usage limits come first in the store description; the MCP check is described as secondary. The MCP section has a new picture.
+
 ## 0.4.24
 
 - **Accurate 14-day counts.** Each MCP call is now dated by its own time. Before, every call in a chat file touched in the last 14 days was counted, even older ones.

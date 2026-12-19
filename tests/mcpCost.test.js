@@ -53,7 +53,7 @@ test('rows and hover carry the cost; a server is matched by its tool-name form',
   assert.match(rows.find((r) => r.label === 'alpha').detail, /5 Claude Code calls in 14 days · 2 tools, 1\.4k tokens of definitions \(load only when one is used\)/);
   assert.match(rows.find((r) => r.label === 'beta.srv').detail, /1 tool, 300 tokens/);
   const h = mcpHover(s, cost);
-  assert.match(h, /MCP takes 2\.1k tokens in every chat \(tool names and server instructions\); 149k more of tool definitions load only when a tool is used \(measured 3 h ago\)/);
+  assert.match(h, /MCP can consume 2\.1k tokens at startup \(tool names and server instructions\); 149k more of tool definitions load only when a tool is used \(measured 3 h ago\)/);
   assert.doesNotMatch(mcpHover(s, null), /MCP takes/);
 });
 

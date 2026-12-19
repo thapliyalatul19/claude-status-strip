@@ -373,10 +373,10 @@ export function serverRows(s: McpSummary, cost: McpCost | null = null): { label:
   return s.servers.map((v) => {
     const others = [...new Set(v.sources.map((x) => x.client).filter((c) => c !== 'Claude Code'))];
     const inClaude = v.sources.some((x) => x.client === 'Claude Code');
-    const use = v.calls > 0 ? `${v.calls} Claude Code call${v.calls === 1 ? '' : 's'} in ${s.days} days` : inClaude ? `no Claude Code calls in ${s.days} days` : '';
+    const use = v.calls > 0 ? `${v.calls} Claude Code call${v.calls === 1 ? '' : 's'} in ${s.days} days` : inClaude ? `no observed Claude Code calls in ${s.days} days` : '';
     const other = others.length ? `use in ${others.join(', ')}: unknown` : '';
     const c = costOf.get(toolPrefixName(v.name)) ?? costOf.get(v.name);
-    const tok = c ? `${c.tools} tool${c.tools === 1 ? '' : 's'}, ${fmtTokens(c.definitionTokens)} tokens of definitions ${cost && cost.deferred ? '(load only when one is used)' : '(in every chat)'}` : '';
+    const tok = c ? `${c.tools} tool${c.tools === 1 ? '' : 's'}, ${fmtTokens(c.definitionTokens)} tokens of definitions ${cost && cost.deferred ? '(load only when one is used)' : '(can consume context at startup)'}` : '';
     return {
       label: v.name,
       description: v.sources.length ? clientsOf(v) : 'in no config file read here: built into the app, a claude.ai connector or a plugin',
@@ -391,8 +391,8 @@ export function costLine(cost: McpCost, now: number = Date.now()): string {
   const h = Math.max(0, Math.round((now - cost.at) / 3600000));
   const age = h < 1 ? 'measured within the hour' : h < 48 ? `measured ${h} h ago` : `measured ${Math.round(h / 24)} days ago`;
   return cost.deferred
-    ? `MCP takes ${fmtTokens(cost.upfrontTokens)} tokens in every chat (tool names and server instructions); ${fmtTokens(cost.deferredTokens)} more of tool definitions load only when a tool is used (${age}).`
-    : `MCP takes ${fmtTokens(cost.upfrontTokens)} tokens in every chat: tool search is off, so every tool definition loads up front (${age}).`;
+    ? `MCP can consume ${fmtTokens(cost.upfrontTokens)} tokens at startup (tool names and server instructions); ${fmtTokens(cost.deferredTokens)} more of tool definitions load only when a tool is used (${age}).`
+    : `MCP can consume ${fmtTokens(cost.upfrontTokens)} tokens at startup: tool search is off, so every tool definition loads up front (${age}).`;
 }
 
 export function mcpHover(s: McpSummary, cost: McpCost | null = null): string {

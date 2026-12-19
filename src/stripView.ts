@@ -111,7 +111,17 @@ export class StripViewProvider {
   /** Panels VS Code brought back after a window start whose group has not been looked at yet. */
   private readonly restorePending = new WeakSet<object>();
 
+  /** A list (quick pick) the strip opened is showing: the shrink must not move editor focus, or the list loses it (0.4.25). */
+  private pickOpen = 0;
+
   constructor(private readonly host: Host) {}
+
+  /** Hold the shrink's focus moves while a list is open. Returns the release. */
+  holdFocus(): () => void {
+    this.pickOpen++;
+    let done = false;
+    return () => { if (!done) { done = true; this.pickOpen--; } };
+  }
 
   /** Take over every view and panel that already exists. */
   adoptAll(): void {
@@ -238,6 +248,8 @@ export class StripViewProvider {
         if (finished) await this.liftAboveMinimum();
       }
       try {
+        // Not while one of our lists is open: moving focus to the editor would take it from the list.
+        if (this.pickOpen > 0) throw new Error('list open');
         await vscode.commands.executeCommand('workbench.action.focusPreviousGroup');
         // A pane above the chat has no previous group: go to the next one.
         if (p.active) await vscode.commands.executeCommand('workbench.action.focusNextGroup');
@@ -574,16 +586,13 @@ ${GAUGE_CSS}
   const $ = (id) => document.getElementById(id);
   // Any click or touch inside the strip (window, capture phase: sees chips, gear and empty space): tells the extension a person is using it, so the shrink is never held back.
   window.addEventListener('pointerdown', () => vscode.postMessage({ cmd: 'input' }), true);
-  // 0.4.18 (owner 12-18: an account button took 5-10 clicks): a press on an add-on chip is remembered by the chip's id and
-  // sent on release, wherever the release lands. The click above starts a shrink, and the repaint it causes replaces
+  // 0.4.18 (owner 12-18: an account button took 5-10 clicks): the click above starts a shrink, and the repaint it causes replaces
   // the chip under the pointer, so a plain 'click' (press and release on the SAME element) was usually never fired.
-  let press = null;
+  // 0.4.25 (owner 12-18: the MCP list flashed and closed): the same shrink also moves editor focus, and a webview that loses focus
+  // mid-press never sees the release, so waiting for the release lost clicks. The chip now acts on the press itself.
   function addonAt(t) { const el = t && t.closest ? t.closest('[data-addon]') : null; return el ? el.getAttribute('data-addon') : null; }
   function sendAddon(id) { vscode.postMessage({ cmd: 'addon', id: id }); }
-  window.addEventListener('pointerdown', (e) => { const id = e.button === 0 ? addonAt(e.target) : null; press = id ? { id: id, at: Date.now() } : null; }, true);
-  window.addEventListener('pointerup', (e) => { const p = press; press = null; if (p && e.button === 0 && Date.now() - p.at < 3000) sendAddon(p.id); }, true);
-  window.addEventListener('pointercancel', () => { press = null; }, true);
-  window.addEventListener('blur', () => { press = null; });
+  window.addEventListener('pointerdown', (e) => { const id = e.button === 0 ? addonAt(e.target) : null; if (id) sendAddon(id); }, true);
   $('gear').addEventListener('click', () => vscode.postMessage({ cmd: 'menu' }));
 
   ${GAUGE_JS}

@@ -55,7 +55,7 @@ function useWord(calls: number, days: number): string {
   if (calls >= 50) return 'Used a lot';
   if (calls >= 5) return 'Used sometimes';
   if (calls >= 1) return 'Used rarely';
-  return `No calls in ${days} days`;
+  return `No observed calls in ${days} days`;
 }
 
 function scopeWords(scope: string): string {
@@ -80,19 +80,19 @@ export function advise(s: McpSummary, cost: McpCost | null): Advice {
     why = 'This finishes by itself in a few minutes.';
   } else if (searchOff) {
     action = true;
-    headline = `High MCP overhead: tool search is off, so every chat loads all MCP tool definitions at the start (${fmtTokens(cost!.upfrontTokens)} tokens). Consider turning it on.`;
+    headline = `High MCP overhead: tool search is off, so MCP tool definitions can consume context at startup (${fmtTokens(cost!.upfrontTokens)} tokens). Consider turning it on.`;
     why = 'With tool search on, Claude loads a tool\'s full definition only when it needs that tool.';
   } else if (unused.length) {
     action = true;
     const names = unused.slice(0, 2).map((u) => u.server.name).join(' and ') + (unused.length > 2 ? ` and ${unused.length - 2} more` : '');
     const total = unused.reduce((n, u) => n + (u.saving ?? 0), 0);
-    headline = `Consider removing ${names}: Claude Code made no calls to ${plural(unused.length, 'it', 'them')} in the last ${days} days.`;
-    why = `Each MCP server's tool names and instructions take some context at the start of every chat.${total ? ` Estimated saving: about ${about(total)} tokens per chat.` : ''} Keep a server you need now and then.`;
+    headline = `Consider removing ${names}: no calls to ${plural(unused.length, 'it', 'them')} were observed in the last ${days} days.`;
+    why = `Each MCP server's tool names and instructions can consume context at startup.${total ? ` Estimated saving: about ${about(total)} tokens per chat.` : ''} Keep a server you need now and then.`;
   } else {
     const mine = s.servers.filter((v) => v.sources.some((x) => x.client === 'Claude Code')).length;
     headline = `All good: Claude Code called all ${mine} MCP ${plural(mine, 'server')} you set up in the last ${days} days.`;
     why = cost
-      ? `Together they take about ${about(cost.upfrontTokens)} tokens at the start of every chat, ${sizeWord(cost.upfrontTokens)}.` + (cost.deferred && cost.deferredTokens ? ` Their full tools (${fmtTokens(cost.deferredTokens)} tokens) load only when Claude uses one.` : '')
+      ? `Together they can consume about ${about(cost.upfrontTokens)} tokens of context at startup, ${sizeWord(cost.upfrontTokens)}.` + (cost.deferred && cost.deferredTokens ? ` Their full tools (${fmtTokens(cost.deferredTokens)} tokens) load only when Claude uses one.` : '')
       : 'Nothing to remove.';
   }
 
@@ -110,7 +110,7 @@ export function advise(s: McpSummary, cost: McpCost | null): Advice {
     const cmd = `claude mcp remove "${u.server.name}" -s ${u.scope}`;
     items.push({
       label: `$(trash) Remove ${u.server.name}`,
-      description: `no calls in ${days} days`,
+      description: `no observed calls in ${days} days`,
       detail: `${u.saving ? `Estimated saving: about ${about(u.saving)} tokens per chat. ` : ''}Pick this to copy the removal command; nothing changes until you run it in a terminal. You can add the server back any time.`,
       copy: cmd
     });
@@ -130,8 +130,8 @@ export function advise(s: McpSummary, cost: McpCost | null): Advice {
     const per = savingOf(v.name, cost);
     const costText = c
       ? cost && cost.deferred
-        ? ` Takes an estimated ${about(per ?? 0)} tokens at the start of every chat; its ${c.tools} ${plural(c.tools, 'tool')} (${fmtTokens(c.definitionTokens)} tokens in full) load only when Claude uses one.`
-        : ` Takes ${fmtTokens(c.definitionTokens)} tokens at the start of every chat (${c.tools} ${plural(c.tools, 'tool')}).`
+        ? ` Can consume an estimated ${about(per ?? 0)} tokens at startup; its ${c.tools} ${plural(c.tools, 'tool')} (${fmtTokens(c.definitionTokens)} tokens in full) load only when Claude uses one.`
+        : ` Can consume ${fmtTokens(c.definitionTokens)} tokens at startup (${c.tools} ${plural(c.tools, 'tool')}).`
       : '';
     if (cc) {
       description = useWord(v.calls, days) + counted;

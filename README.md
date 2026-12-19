@@ -4,7 +4,7 @@
 
 **Monitor your Claude Code usage. Understand your context. Optimize your MCP setup.**
 
-Status Strip brings your 5-hour and weekly usage limits, reset countdowns, remaining context and MCP server insights into VS Code and Cursor. See which MCP servers Claude Code actually calls, how much context their tools take, and where you could cut overhead, without leaving your editor. The usage numbers come from a terminal Claude Code session (the `claude` command).
+Status Strip brings your 5-hour and weekly usage limits, reset countdowns, remaining context and MCP server insights into VS Code and Cursor. See which MCP servers Claude Code calls, how much context their tools can consume at startup, and which servers show no recent calls, without leaving your editor. The usage numbers come from a terminal Claude Code session (the `claude` command).
 
 **[Install from VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=thapliyalatul19.claude-status-strip)** · **[Install for Cursor (Open VSX)](https://open-vsx.org/extension/thapliyalatul19/claude-status-strip)** · [Website](https://extensions.flowmarshal.ai/claude-status-strip/) · [View on GitHub](https://github.com/thapliyalatul19/claude-status-strip) · [Features](#features) · [Getting started](#getting-started) · [Privacy](#privacy-and-security)
 
@@ -25,7 +25,7 @@ Local processing · No login token access · Open source
 - **Your pace, as an estimate.** A `!` mark shows when, at your recent pace, you would reach the 5-hour limit before it resets. At 100% the mark reads `full` and the reset countdown stays on screen.
 - **Context left.** The Context chip shows how much context is left in the chat you are in, as a percent and in tokens.
 - **Old readings are marked.** A reading older than 30 minutes is marked STALE; a limit that is used up shows in red with the countdown to the reset.
-- **MCP optimization.** See which MCP servers Claude Code calls and what each one takes from every chat, with a recommendation when one has had no recent calls. [More below](#find-and-reduce-mcp-context-overhead).
+- **MCP optimization.** See which MCP servers Claude Code calls and what each one can consume at startup, with a suggestion to review a server when no recent calls to it were observed. [More below](#find-and-reduce-mcp-context-overhead).
 - **Your place and style.** Below or above the chat, in the side bar, or as a status bar summary; text, bars or rings.
 
 Bars are the default. For numbers only or rings, set `claudeStatusStrip.gaugeStyle` to `"text"` or `"rings"`, or run **Claude Status Strip: Cycle Gauge Style**.
@@ -55,17 +55,17 @@ Bars are the default. For numbers only or rings, set `claudeStatusStrip.gaugeSty
 MCP servers give Claude Code extra tools, but their tool names, instructions and definitions take up context. Status Strip helps you see which servers are worth keeping.
 
 - **Discover configured servers.** See the MCP servers set up in Claude Code, Cursor, Claude Desktop, VS Code, Windsurf and the OpenAI command-line agent, and where each one is set up.
-- **See which servers Claude Code uses.** Tool calls are counted from your local Claude Code chat history over the last 14 days (`claudeStatusStrip.mcpSeenDays`), each call dated by its own time.
-- **Understand the token cost.** See what MCP takes at the start of every chat (tool names and server instructions) and what loads only when a tool is used, read from Claude Code's own `/context` once a day with no model call.
-- **Spot cleanup candidates.** A Claude Code server with no calls in that window is flagged for review, with an estimated saving per chat.
+- **See which servers Claude Code uses.** Tool calls are counted from your local Claude Code chat history on this computer over the last 14 days (`claudeStatusStrip.mcpSeenDays`), each call dated by its own time.
+- **Understand the token cost.** See what MCP can consume at startup (tool names and server instructions) and what loads only when a tool is used, read from Claude Code's own `/context` once a day with no model call.
+- **Spot cleanup candidates.** A Claude Code server with no observed calls in that window is flagged for review, with an estimated saving per chat. A server with no observed calls may still be needed.
 - **Take action.** Copy the removal command straight from the list. Nothing is removed automatically, and a server you need now and then can stay.
-- **Tool search check.** If tool search is off and every chat loads all MCP tool definitions up front, the strip says so and how to turn it on.
+- **Tool search check.** If tool search is off, every MCP tool definition can consume context at startup, and the strip says so and how to turn it on.
 
 Click the **MCP** chip on the strip (`MCP: all good`, `MCP: 1 to review`, `MCP: high overhead`) to see the recommendation and each server.
 
-![The strip with an amber MCP: 1 to review chip, and its list below. It starts with: Consider removing old-notes: Claude Code made no calls to it in the last 14 days. Then Remove old-notes, with an estimated saving of about 270 tokens per chat and the removal command to copy. Then each server with its calls in 14 days, where it is set up, and the tokens it takes at the start of every chat](images/v4/mcp.png)
+![The strip with an amber MCP: 1 to review chip, and its list open above it. It starts with: Consider removing old-notes: no calls to it were observed in the last 14 days. Then Remove old-notes, with an estimated saving of about 240 tokens per chat and the removal command to copy. Then each server with its calls in 14 days, where it is set up, and the tokens it can consume at startup](images/v4/mcp.png)
 
-*See which MCP servers are worth keeping: recent calls, estimated savings, and the command to copy. Sample data.*
+*See which MCP servers are worth keeping: observed calls, estimated savings, and the command to copy. Sample data.*
 
 *Call counts cover Claude Code only; use in other editors is not tracked. Per-server savings are estimates based on Claude Code's `/context` output.*
 
@@ -235,7 +235,7 @@ The last four settings apply to this machine only. A window still running 0.4.7 
 - On an operating system other than Windows, macOS or Linux, chats cannot be matched to windows.
 - After a Claude Code update the strip can stop working until it is updated.
 - When the editor installs a newer version of the strip (a store update), an **Update to x.y.z** chip appears in each open window; a click starts the new version in that window at once, with no reload or restart. If it cannot start, the old version keeps running and the new one starts the next time the window opens.
-- MCP call counts cover Claude Code only. Servers from claude.ai connectors or plugins are in no config file; they are listed as used but not set up. Per-server token savings are estimates: with tool search on, a server's share of the start-of-chat MCP tokens is estimated from its number of tools.
+- MCP call counts cover Claude Code only. Servers from claude.ai connectors or plugins are in no config file; they are listed as used but not set up. Per-server token savings are estimates: with tool search on, a server's share of the startup MCP tokens is estimated from its number of tools.
 
 ## Troubleshooting
 

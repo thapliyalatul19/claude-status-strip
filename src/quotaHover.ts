@@ -47,7 +47,7 @@ export type FiveState = 'ok' | 'warn' | 'exhausted';
 
 export interface FiveCard {
   state: FiveState;
-  /** short badge next to the number: '' | '?' */
+  /** short badge next to the number: '' | '!' (pace warning) | 'full' (limit reached). Never '?'. */
   badge: string;
   /** one line for the badge hover */
   badgeTitle: string;

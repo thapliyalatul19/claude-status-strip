@@ -1,8 +1,8 @@
 {
 	"name": "claude-status-strip",
 	"displayName": "Status Strip for Claude Code",
-	"description": "Claude Code usage limits, reset countdowns and remaining context. Find recently unused MCP servers and estimate token savings, in VS Code and Cursor. Unofficial.",
-	"version": "0.4.24",
+	"description": "Claude Code usage limits, reset countdowns and remaining context. See which MCP servers show no recent calls and estimate token savings, in VS Code and Cursor. Unofficial.",
+	"version": "0.4.25",
 	"publisher": "thapliyalatul19",
 	"author": "Atul Thapliyal",
 	"license": "Apache-2.0",
@@ -225,7 +225,7 @@
 						"manual"
 					],
 					"default": "daily",
-					"description": "MCP token cost: \"daily\" runs Claude Code's /context once a day (no model call; it starts your MCP servers as a chat does) and shows what MCP costs every chat and each server's tool definitions. \"manual\": only from the menu."
+					"description": "MCP token cost: \"daily\" runs Claude Code's /context once a day (no model call; it starts your MCP servers as a chat does) and shows what MCP can consume at startup and each server's tool definitions. \"manual\": only from the menu."
 				}
 			}
 		}

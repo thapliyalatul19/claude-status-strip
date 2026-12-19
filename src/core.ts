@@ -224,6 +224,16 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     }
   }
 
+  // Every list the strip opens goes through here: ignoreFocusOut, and the strip's shrink holds its focus moves while it shows.
+  async function pickList<T extends vscode.QuickPickItem>(items: T[], opts: vscode.QuickPickOptions): Promise<T | undefined> {
+    const release = strip.holdFocus();
+    try {
+      return await vscode.window.showQuickPick(items, { ...opts, ignoreFocusOut: true });
+    } finally {
+      release();
+    }
+  }
+
   async function menu(): Promise<void> {
     const items: (vscode.QuickPickItem & { cmd?: string; run?: () => void })[] = [
       { label: '$(gear) Set up status line', cmd: 'claudeStatusStrip.setupStatusLine' },
@@ -242,7 +252,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       for (const it of group) items.push({ label: it.label, detail: it.detail, run: () => registry.runItem(it) });
     }
     const s = settle(readBest(), staleAfterMinutes(), Date.now());
-    const sel = await vscode.window.showQuickPick(items, {
+    const sel = await pickList(items, {
       title: s.missing ? `Claude Status Strip — ${SETUP_TEXT}` : `Claude — 5h ${fmtPct(s.fiveHour.pct)} · wk ${fmtPct(s.weekly.pct)}${s.stale ? ' · STALE' : ''}`
     });
     if (sel?.run) sel.run();
@@ -383,7 +393,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     if (!mcp) return;
     const a = advise(mcp, mcpCost);
     const picks = a.items.map((i) => i.separator ? { label: i.label, kind: vscode.QuickPickItemKind.Separator } : { label: i.label, description: i.description, detail: i.detail, copy: i.copy });
-    const sel = await vscode.window.showQuickPick(picks as (vscode.QuickPickItem & { copy?: string })[], {
+    const sel = await pickList(picks as (vscode.QuickPickItem & { copy?: string })[], {
       title: a.headline,
       matchOnDescription: true,
       matchOnDetail: true

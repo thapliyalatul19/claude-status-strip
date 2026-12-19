@@ -14,10 +14,10 @@ test('all used: says all good first, with the per-chat cost in context', () => {
   assert.strictEqual(a.action, false);
   assert.strictEqual(a.chipText, 'MCP: all good');
   assert.match(a.headline, /^All good: Claude Code called all 2 MCP servers you set up in the last 14 days\.$/);
-  assert.match(a.hover, /take about 2\.0k tokens at the start of every chat, a small share\. Their full tools \(100k tokens\) load only when Claude uses one\./);
+  assert.match(a.hover, /can consume about 2\.0k tokens of context at startup, a small share\. Their full tools \(100k tokens\) load only when Claude uses one\./);
   const alpha = a.items.find((i) => /alpha/.test(i.label));
   assert.strictEqual(alpha.description, 'Used a lot · 120 times in 14 days');
-  assert.match(alpha.detail, /all your projects\. Takes an estimated 1\.5k tokens at the start of every chat; its 30 tools \(60k tokens in full\) load only when Claude uses one\./);
+  assert.match(alpha.detail, /all your projects\. Can consume an estimated 1\.5k tokens at startup; its 30 tools \(60k tokens in full\) load only when Claude uses one\./);
   assert.match(a.items.find((i) => /beta\.x/.test(i.label)).detail, /this project only/);
   assert.ok(!a.items.some((i) => i.copy), 'nothing to copy when nothing is to do');
 });
@@ -26,7 +26,7 @@ test('an unused server: the action, its saving and the exact command come first'
   const a = advise(summary([{ name: 'alpha', sources: cc(), calls: 9 }, { name: 'beta.x', sources: cc('local'), calls: 0 }]), cost);
   assert.strictEqual(a.action, true);
   assert.strictEqual(a.chipText, 'MCP: 1 to review');
-  assert.strictEqual(a.headline, 'Consider removing beta.x: Claude Code made no calls to it in the last 14 days.');
+  assert.strictEqual(a.headline, 'Consider removing beta.x: no calls to it were observed in the last 14 days.');
   assert.match(a.hover, /Estimated saving: about 500 tokens per chat\./);
   assert.strictEqual(a.items[0].label, '$(trash) Remove beta.x');
   assert.strictEqual(a.items[0].copy, 'claude mcp remove "beta.x" -s local');
