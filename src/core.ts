@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import {
   Settled,
@@ -26,6 +27,7 @@ import { AutoSetupResult, autoInstallStatusLine, installScript, isInstalledExten
 import { Host, StripState, StripViewProvider } from './stripView';
 import { startLook } from './look';
 import { startHeartbeat, ownVersion } from './heartbeat';
+import { CallScanner, DEFAULT_LIMITS, McpSummary, configuredServers, mcpHover, mcpLine, serverRows, summarize } from './mcp';
 
 /**
  * Reads usage numbers and paints them. The default source is the file bin/status-strip-statusline.js
@@ -45,6 +47,9 @@ export const COMMANDS = [
 
 const NL = String.fromCharCode(10);
 const REPAINT_MS = 30 * 1000; // a repaint only re-reads the local file
+const POLL_MS = 5 * 1000; // a stat of two small files
+const MCP_FIRST_MS = 20 * 1000;
+const MCP_EVERY_MS = 15 * 60 * 1000;
 
 export interface Core {
   dispose(): void;
@@ -73,8 +78,30 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   const SERIES_KEY = 'fiveHourSeries';
   let series = savedPoints(context.globalState.get(SERIES_KEY));
   let lastSeriesKey = '';
+  let mcp: McpSummary | null = null;
+  /** Size and time of both usage files at the last repaint. */
+  const stampOf = (f: string): string => { try { const st = fs.statSync(f); return st.size + ':' + st.mtimeMs; } catch { return '-'; } };
+  const usageStamp = (): string => stampOf(USAGE_FILE) + '|' + stampOf(feedFile());
+  let lastSeenStamp = '';
 
+  // 0.4.18 (owner 12-18: the strip showed 67% while the window was at 96%): a throw inside one repaint used to leave the
+  // numbers frozen until the window was reloaded. Each repaint now catches, logs once per message, and always ends.
+  let lastRefreshError = '';
   function refresh(): void {
+    try {
+      refreshOnce();
+      lastRefreshError = '';
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastRefreshError) log('repaint failed: ' + msg);
+      lastRefreshError = msg;
+    } finally {
+      registry.setBusy(false);
+    }
+    lastSeenStamp = usageStamp();
+  }
+
+  function refreshOnce(): void {
     const now = Date.now();
     registry.setBusy(true);
     const reading = readBest();
@@ -122,7 +149,6 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       missing: s.missing
     };
     registry.fireRefresh(info);
-    registry.setBusy(false);
   }
 
   function paintStatusBar(s: Settled, ctxText: string | null, chipLevel: 'ok' | 'warn' | 'over' | null, sections: string[], addonBar: string[] = []): void {
@@ -151,6 +177,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       md.appendMarkdown(`_${SOURCE_NAME[s.source ?? 'statusline']}, written ${new Date(s.writtenAt).toLocaleTimeString()}${s.stale ? ' — **STALE**' : ''}_\n\n`);
     }
     for (const text of sections) md.appendMarkdown('---' + NL + NL + text + NL + NL);
+    if (mcp && cfg<boolean>('mcpLine', true)) md.appendMarkdown('---' + NL + NL + mcpHover(mcp) + NL + NL);
     md.appendMarkdown('$(gear) click for menu');
     statusItem.tooltip = md;
     statusItem.show();
@@ -197,6 +224,7 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
       { label: '$(symbol-color) Cycle gauge style', cmd: 'claudeStatusStrip.cycleGaugeStyle' },
       { label: '$(globe) Open claude.ai usage page', cmd: 'claudeStatusStrip.openUsagePage' }
     ];
+    if (mcp && cfg<boolean>('mcpLine', true)) items.push({ label: '$(plug) ' + mcpLine(mcp), detail: 'Configured MCP servers and the ones Claude Code called in the last ' + mcp.days + ' days', run: () => void showMcp() });
     for (const group of registry.menuGroups()) {
       items.push({ label: '', kind: vscode.QuickPickItemKind.Separator });
       for (const it of group) items.push({ label: it.label, detail: it.detail, run: () => registry.runItem(it) });
@@ -240,12 +268,16 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
     for (const dir of dirs) {
       if (watchers.has(dir) || !fs.existsSync(dir)) continue;
       try {
-        watchers.set(dir, fs.watch(dir, (_e, f) => {
+        const w = fs.watch(dir, (_e, f) => {
           // The names are read each time, so a changed setting needs no new watcher in the same folder.
           if (!f || (String(f) !== path.basename(USAGE_FILE) && String(f) !== path.basename(feedFile()))) return;
           if (t) clearTimeout(t);
           t = setTimeout(refresh, 300);
-        }));
+        });
+        // 0.4.18: a watcher that errors (folder removed, network drive) is dropped so the next tick makes a new one;
+        // without a listener the error was thrown in the extension host and the watcher stayed dead.
+        w.on('error', () => { try { w.close(); } catch { /* closed */ } if (watchers.get(dir) === w) watchers.delete(dir); });
+        watchers.set(dir, w);
       } catch {
         /* best-effort; the repaint tick still runs */
       }
@@ -301,6 +333,49 @@ export function start(host: Host, context: vscode.ExtensionContext, statusItem: 
   }
   const tick = setInterval(() => { watchUsage(); refresh(); }, REPAINT_MS);
   subs.push({ dispose: () => clearInterval(tick) });
+  // 0.4.18: a cheap check every 5 s of the two usage files' size and time. A new reading repaints within 5 s even when
+  // the folder watcher missed it (Windows drops watcher events under load), instead of waiting for the 30 s tick.
+  const poll = setInterval(() => { if (usageStamp() !== lastSeenStamp) refresh(); }, POLL_MS);
+  subs.push({ dispose: () => clearInterval(poll) });
+  // Coming back to the window repaints at once.
+  const winState = vscode.window?.onDidChangeWindowState;
+  if (typeof winState === 'function') subs.push(winState((e) => { if (e.focused) refresh(); }));
+
+  // MCP line (0.4.18): config names are read on each pass; Claude Code's chat files are scanned off the repaint path,
+  // the first time 20 s after start, then every 15 minutes, reading only what was added since the last pass.
+  const scanner = new CallScanner();
+  let mcpRunning = false;
+  async function scanMcp(): Promise<void> {
+    if (mcpRunning || !cfg<boolean>('mcpLine', true)) return;
+    mcpRunning = true;
+    try {
+      const daysRaw = cfg<number>('mcpSeenDays', 14);
+      const days = typeof daysRaw === 'number' && isFinite(daysRaw) && daysRaw >= 1 ? Math.min(90, Math.floor(daysRaw)) : 14;
+      const configured = configuredServers({
+        home: os.homedir(),
+        folders: (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+        appData: process.platform === 'win32' ? process.env.APPDATA || null : null
+      });
+      const r = await scanner.scan({ ...DEFAULT_LIMITS, days });
+      mcp = summarize(configured, r.calls, days, r.filesRead, r.partial, Date.now());
+      refresh();
+    } catch (e) {
+      log('MCP scan failed: ' + (e instanceof Error ? e.message : String(e)));
+    } finally {
+      mcpRunning = false;
+    }
+  }
+  async function showMcp(): Promise<void> {
+    if (!mcp) return;
+    await vscode.window.showQuickPick(serverRows(mcp), {
+      title: `${mcpLine(mcp)} - Claude Code calls over the last ${mcp.days} days; use in other clients unknown; not seen does not mean unused`,
+      matchOnDescription: true,
+      matchOnDetail: true
+    });
+  }
+  const mcpFirst = setTimeout(() => void scanMcp(), MCP_FIRST_MS);
+  const mcpTick = setInterval(() => void scanMcp(), MCP_EVERY_MS);
+  subs.push({ dispose: () => { clearTimeout(mcpFirst); clearInterval(mcpTick); } });
 
   // Automatic set-up (0.4.17, claudeStatusStrip.autoSetup, default on): once per profile, a few seconds after the first start in an
   // installed extension, add the status line entry to Claude Code's settings file so the strip works with nothing to paste. An
